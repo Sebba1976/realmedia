@@ -7,8 +7,8 @@ const path=require('node:path');
 const vm=require('node:vm');
 const {EventEmitter}=require('node:events');
 
-async function setup(){
- const handlers=new Map(), opened=[], processes=[], windows=[], views=[], added=[], removed=[], menus=[];
+async function setup(components){
+ const handlers=new Map(), opened=[], processes=[], windows=[], views=[], added=[], removed=[], menus=[], errors=[];
  const shell={openExternal:async url=>{opened.push(url)},openPath:async()=>''};
  class FakeContents extends EventEmitter{
   constructor(){super();this.closed=false;this.urls=[];this.messages=[];}
@@ -34,10 +34,11 @@ async function setup(){
   setBounds(bounds){this.bounds=bounds}
  }
  const electron={
+  components,
   app:{whenReady:()=>Promise.resolve(),on(){},quit(){},getPath:()=>'/tmp/test-rml'},
   BrowserWindow:FakeWindow,WebContentsView:FakeView,
   ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},
-  dialog:{showOpenDialog:async()=>({canceled:true}),showErrorBox(){}},shell,
+  dialog:{showOpenDialog:async()=>({canceled:true}),showErrorBox:(...args)=>errors.push(args)},shell,
   Menu:{buildFromTemplate:(items)=>{menus.push(items);return {popup(){}}}},
   globalShortcut:{register:()=>true,unregisterAll(){}},
   powerMonitor:{getSystemIdleTime:()=>99}
@@ -48,6 +49,7 @@ async function setup(){
  vm.runInNewContext(source,{
   require:(id)=>{
    if(id==='electron')return electron;
+   if(id==='./drm.cjs')return require('../electron/drm.cjs');
    if(id==='node:child_process')return {spawn};
    if(id==='node:fs/promises')return {...require(id),access:async file=>{if(file.endsWith('msedge.exe'))return;throw Error('missing')}};
    return require(id);
@@ -56,8 +58,28 @@ async function setup(){
   URL,queueMicrotask,setImmediate,Date,console,
  },{filename:'main.cjs'});
  await new Promise(resolve=>setImmediate(resolve));
- return {handlers,opened,processes,windows,views,added,removed,menus};
+ return {handlers,opened,processes,windows,views,added,removed,menus,errors};
 }
+
+// Confirm browser creation follows DRM readiness and startup errors preserve the Home window.
+
+test('startup waits for Widevine before creating its browser window',async()=>{
+ let release;
+ const env=await setup({WIDEVINE_CDM_ID:'widevine',whenReady:()=>new Promise(resolve=>{release=resolve}),status:()=>({widevine:{version:'4.10.test'}})});
+ assert.equal(env.windows.length,0);
+ release();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(env.windows.length,1);
+ assert.equal(env.errors.length,0);
+});
+
+test('Widevine failure keeps Home and external launch modes available',async()=>{
+ const env=await setup({whenReady:async()=>{throw Error('Offline')}});
+ assert.equal(env.windows.length,1);
+ assert.match(env.errors[0][1],/Offline/);
+ const result=await env.handlers.get('shortcut:launch')(null,{url:'https://example.org',mode:'new'});
+ assert.equal(result.type,'external-browser');
+});
 
 test('same mode embeds inside the existing fullscreen window, preserving home',async()=>{
  const env=await setup();

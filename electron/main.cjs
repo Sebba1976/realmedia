@@ -1,5 +1,6 @@
 'use strict';
-const {app,BrowserWindow,WebContentsView,ipcMain,dialog,shell,Menu,globalShortcut,powerMonitor} = require('electron');
+const {app,components,BrowserWindow,WebContentsView,ipcMain,dialog,shell,Menu,globalShortcut,powerMonitor} = require('electron');
+const {prepareDrm} = require('./drm.cjs');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
 const {spawn}=require('node:child_process');
 let mainWindow=null, remoteView=null, runningScan=false;
@@ -130,7 +131,7 @@ async function scanFolder(opts){if(runningScan)throw Error('Another scan is runn
   return {items,allPaths:complete&&opts.full?allPaths:[],started,complete,scanFull:!!opts.full,checkpoint:complete?null:lastPath};
  }finally{runningScan=false}
 }
-app.whenReady().then(()=>{
+app.whenReady().then(async()=>{
  ipcMain.handle('folder:choose',async()=>{const result=await dialog.showOpenDialog(mainWindow,{properties:['openDirectory']});if(result.canceled)return null;return {path:result.filePaths[0],name:path.basename(result.filePaths[0])}});
  ipcMain.handle('folder:scan',(_,options)=>scanFolder(options));
  ipcMain.handle('media:open',async(_,root,relative)=>{const filename=requirePathInside(root,relative);const err=await shell.openPath(filename);if(err)throw Error(err);return true});
@@ -138,9 +139,13 @@ app.whenReady().then(()=>{
  ipcMain.handle('shortcut:home',()=>{restore();return true});
  ipcMain.handle('window:fullscreen',()=>{mainWindow?.setFullScreen(true)});
  ipcMain.handle('window:exit',()=>app.quit());
- createWindow();
  globalShortcut.register('Control+Alt+H',restore);
  globalShortcut.register('Control+Alt+X',()=>app.quit());
+ // Install/update Widevine before creating browser surfaces; keep Home usable if DRM is unavailable.
+
+ const drm = await prepareDrm(components);
+ createWindow();
+ if(drm.error)dialog.showErrorBox('Protected playback unavailable',`${drm.error}\n\nHome and external launch modes remain available. For streaming, choose External normal or restart to retry Widevine.`);
 });
 app.on('will-quit',()=>globalShortcut.unregisterAll());
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});

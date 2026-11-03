@@ -2,6 +2,52 @@
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
 
+## Automatic castLabs DRM setup
+
+The desktop runtime now uses castLabs Electron for Content Security (ECS), pinned to `v44.9.3+wvcus`, with EVS client `1.3.3`. It installs Widevine through the official Component Updater; the CDM is not bundled. Windows x64 and x64 Node.js 22.12 or newer are required. Internet access is required for downloads, component installation and EVS signing.
+
+Close the launcher, then run this in the VS Code terminal:
+
+```powershell
+npm run drm:setup
+```
+
+The script installs an isolated Python EVS client, installs the pinned ECS runtime, runs syntax and automated checks, and checks real Widevine EME capability in a hidden window using a separate test profile. Installations run without additional windows. If Python or Git is missing, it attempts installation with Windows Package Manager; managed PCs may require administrator assistance if policy blocks installation.
+
+On first use, choose login or signup. The official EVS client then requests the required account details, password and, for signup, email confirmation code directly in your terminal. **Do not send passwords in chat.** Valid cached tokens are reused on later runs. These optional commands select account handling directly:
+
+```powershell
+npm run drm:setup -- --signup
+npm run drm:setup -- --login
+```
+
+After authentication the script production-signs the development runtime and verifies its signature. It does not force new signatures when EVS considers the existing signature valid. For installation and checks without account interaction, use `npm run drm:setup -- --prepare-only`; that mode does not complete production signing. If setup is interrupted, rerun it. For a file-lock error, close the launcher and retry. Account confirmation or reset problems can be resolved using the official EVS account client in `.drm-tools/venv/Scripts/python.exe` and the EVS guide linked below; avoid creating duplicate accounts.
+
+EVS stores account information and authorization tokens in `.drm-tools/evs/`, excluded from Git and packaged application files. The wrapper does not collect or record passwords. Treat the EVS configuration and cache as private files. Application data, existing streaming sessions and local library records use their existing locations. The smoke test uses `.drm-tools/smoke-profile/` and does not open the real launcher profile.
+
+After setup:
+
+```powershell
+npm start
+npm run build:windows
+```
+
+Both Windows build commands use the installed ECS distribution and run production VMP signing and verification after executable resource editing and Windows code signing, before generating deliverables. If authentication or VMP signing fails, the build fails; an unpacked intermediate may remain in `dist/`, but it is not a verified release. Run setup again to authenticate, then rebuild. VMP signing is separate from an Authenticode certificate; this change does not provide Windows publisher signing. Do not disable `signAndEditExecutable` or override the `afterSign` hook in DRM builds, because that would bypass the signing stage.
+
+At startup the app waits up to 30 seconds for Widevine before opening browser surfaces. If installation fails or times out, Home opens with a diagnostic and external launch modes remain available. A later restart retries component readiness. Stock Electron remains compatible with the startup helper, but lacks this DRM capability.
+
+### Playback verification
+
+`npm run drm:smoke` checks a real ECS process, installed Widevine version and `com.widevine.alpha` EME capability. It does **not** request a DRM license or prove playback. For a reproducible VMP/playback test, open `https://castlabs.github.io/wv-vmp-lab/` using an **Inside launcher** shortcut, keep the UAT backend selected, choose **Load Content**, and inspect its VMP log. Record the reported VMP status and whether video/audio play. Then separately test the desired streaming service, Home (`Ctrl+Alt+H`) and Exit (`Ctrl+Alt+X`).
+
+Widevine capability and VMP signing do not guarantee Netflix or another service will accept this client, resolve M7701-1003, allow its authentication flow, or provide any particular resolution or audio format. External normal mode remains the fallback for service restrictions. No service player scripts, user-agent strings, sandbox settings or DRM checks are modified.
+
+Sources: [castLabs runtime integration](https://github.com/castlabs/electron-releases), [components API](https://github.com/castlabs/electron-releases/blob/master/docs/api/components.md), [EVS account and signing guide](https://github.com/castlabs/electron-releases/wiki/EVS), [development signing and packaging FAQ](https://github.com/castlabs/electron-releases/wiki/FAQ).
+
+### Rollback
+
+This work is on `feature/castlabs-drm-setup`; no commit is made automatically. Before opening the launcher with the newer Chromium runtime, back up its existing Electron user-data directory while the app is closed (or `RealMediaLauncherData` for portable use). Chromium may upgrade internal profile files even though the application's IndexedDB schema is unchanged. To return to the previous runtime, restore the pre-change tracked files from your Git checkpoint, then run `npm ci`. Preserve your application data and private `.drm-tools` account folder. If the new runtime has opened your real profile, use a copy of the pre-upgrade backup when testing an older runtime.
+
 ## Build Windows setup + portable executables
 
 Prerequisites: Windows 10/11 x64, Node.js LTS, npm, Internet access for initial dependency download.
@@ -11,7 +57,7 @@ Prerequisites: Windows 10/11 x64, Node.js LTS, npm, Internet access for initial 
 3. Open Terminal > New Terminal, then run:
 
    ```powershell
-   npm install
+   npm run drm:setup
    npm run check
    npm start              # Run/test the native desktop application
    npm run build:windows
@@ -54,7 +100,7 @@ For installed Electron upgrades, the application retains its userData path and d
 
 ## Development status
 
-Source JavaScript syntax and six automated main-process launch-mode tests passed locally. These tests use Electron API mocks, not a real browser engine. Automated on-Windows integration tests and real Windows executable packaging have **not** been performed in this environment. The Electron and electron-builder dependencies must be downloaded on a machine with npm registry access. Antivirus and SmartScreen may warn about unsigned executables. This is an unsigned development build, not a production code-signed release.
+The DRM setup update passes JavaScript syntax checks and 15 automated tests covering launch modes, startup readiness/failure and signing boundaries. A real Windows ECS process installed Widevine 4.10.3112.0 and accepted a Widevine EME capability request. Windows directory packaging reached the production-signing hook and failed as expected without EVS authentication. Production signatures, completed installers, license acquisition, service playback and audio formats remain unverified. Antivirus and SmartScreen may warn about unsigned executables. This is a development build without a Windows publisher certificate.
 
 ## Shortcut launch-mode quick test (v0.3)
 

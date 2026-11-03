@@ -1,5 +1,20 @@
 # Change log — Real Media Launcher
 
+## Step 0.3.1 development — 4 November 2026
+
+- Request: automate castLabs DRM runtime installation and implementation, prompting only for required account information.
+- Runtime: replaced stock Electron 37 with the reviewed ECS `v44.9.3+wvcus` release and updated its lockfile dependencies. Application version remains `0.3.0` pending a release. Added a root postinstall command because ECS requires explicit invocation of its binary installer.
+- Files: `scripts/setup-drm.cjs` orchestrates prerequisites, isolated EVS 1.3.3 installation, ECS download, checks and terminal account prompts; `scripts/drm-tools.cjs` handles subprocesses, version validation and production signing; `scripts/after-sign.cjs` signs and verifies packaged Windows runtimes; `scripts/drm-smoke.cjs` tests a real Widevine/EME process with a separate profile.
+- Files: `electron/drm.cjs` and `electron/main.cjs` wait for Widevine with a 30-second recovery deadline before browser creation. `package.json` and `package-lock.json` configure the fork, explicit runtime installer, setup/smoke commands, expanded checks, custom builder distribution and signing hook. `.gitignore` excludes local tooling and account tokens.
+- Files: `tests/drm.test.cjs`, `tests/drm-signing.test.cjs` and `tests/launch.test.cjs` cover component readiness, failures/timeouts, startup ordering, signing failures and existing modes. `README.md` documents operation and constraints; `docs/DEV_LOG.md` records development evidence.
+- Rationale: use the official ECS Component Updater and EVS production signing, with no player-script injection, browser impersonation or sandbox relaxation. Preserve all launcher modes and existing storage paths/schema.
+- Verification: `npm run drm:setup -- --prepare-only` completed installation, all syntax checks, 15 passing automated tests and a real ECS smoke test. Smoke reported Electron 44.9.3, Widevine 4.10.3112.0 and EME capability for `com.widevine.alpha`. The first npm install encountered a transient Windows file lock; retry succeeded without deleting files or terminating processes.
+- Verification: `npm run build:windows:dir` copied ECS, packaged the app and reached `afterSign`; the build correctly failed with a missing EVS account. The installed runtime's production-signature verification correctly rejected its development-only certificate. Neither action proves production signing or service playback. No EVS account was created or credentials supplied.
+- Untested: signup/login, production signing and verification after authentication, completed installer/portable artifacts, service licenses/playback, actual Home/Exit during protected video, and audio channel capability. Automatic installation of missing Python/Git was not exercised because both were present.
+- Data: no application data or schema migrations. Tokens/cache live in ignored `.drm-tools/evs`; smoke uses a separate profile. Launching the newer Chromium against the real profile may upgrade internal browser files, so back up before launching.
+- Rollback: while the app is closed, restore the pre-change tracked files from the main-branch checkpoint and run `npm ci`. Keep user data and private EVS files. Use a pre-upgrade profile backup when reverting Chromium after a real launch. No commits were created automatically.
+- Development log: the required managed document dependency loader/rendering runtime is unavailable in this editor session. `docs/DEV_LOG.md` is the authoritative export source; no new DOCX was produced.
+
 ## 0.3.0 — 4 November 2026
 
 - Fixed: Electron now receives each shortcut's saved `mode`; v0.2 previously ignored it and opened every HTTP(S) URL externally.

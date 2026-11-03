@@ -12,3 +12,6 @@ out/
 *.db-wal
 *.db-shm
 .DS_Store
+
+# Local DRM tooling and private EVS account tokens must never enter Git.
+.drm-tools/
