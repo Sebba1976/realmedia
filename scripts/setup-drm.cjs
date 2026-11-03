@@ -4,7 +4,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
-const {createInterface} = require('node:readline/promises');
 const {root, runtimeTag, runtimeSource, python, run, assertRuntime, evsEnvironment, signPackage} = require('./drm-tools.cjs');
 
 // Locate Python without executing Windows Store application aliases.
@@ -73,15 +72,11 @@ async function main() {
 
   // Let the official EVS client collect credentials without storing or logging passwords here.
   if (!process.stdin.isTTY) throw new Error('Open a VS Code terminal and run npm run drm:setup for private EVS prompts. Do not send credentials in chat.');
-  let accountCommand = flags.has('--signup') ? 'signup' : flags.has('--login') ? 'reauth' : null;
-  if (!accountCommand && !fs.existsSync(evsEnvironment().EVS_CONFIG_FILE)) {
-    const prompt = createInterface({input: process.stdin, output: process.stdout});
-    try {
-      let answer;
-      do { answer = (await prompt.question('EVS account: [1] Log in, [2] Sign up: ')).trim(); } while (!['1', '2'].includes(answer));
-      accountCommand = answer === '2' ? 'signup' : 'reauth';
-    } finally { prompt.close(); }
-  }
+  // Start signup automatically on first use; reuse saved accounts on subsequent setup runs.
+
+  const accountCommand = flags.has('--signup') ? 'signup' : flags.has('--login') ? 'reauth'
+    : fs.existsSync(evsEnvironment().EVS_CONFIG_FILE) ? null : 'signup';
+  if (accountCommand === 'signup') console.log('Creating a new castLabs EVS account. Enter the requested details and email confirmation code in the official prompts below.');
   if (accountCommand) await run(python, ['-m', 'castlabs_evs.account', accountCommand], {interactive: true, env: evsEnvironment()});
   await signPackage(path.join(root, 'node_modules/electron/dist'), {interactive: true});
   console.log('Production runtime signature verified. Start with npm start; build signed packages with npm run build:windows.');

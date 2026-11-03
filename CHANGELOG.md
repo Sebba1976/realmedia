@@ -1,5 +1,14 @@
 # Change log — Real Media Launcher
 
+## Step 0.3.2 development — 4 November 2026
+
+- Request: adjust setup to create a new castLabs account.
+- Files: `scripts/setup-drm.cjs` now starts official EVS signup automatically when no saved account configuration exists; removed the login/signup selection prompt. Explicit `--signup` and `--login` options remain available, and subsequent runs retain saved-account reuse to avoid duplicate accounts. `README.md` and `docs/DEV_LOG.md` document the change.
+- Rationale: the default first-run command should proceed directly to the required account details and email confirmation prompts.
+- Verification: `npm run check` passed all syntax checks and 15 automated tests; `git diff --check` passed. Live signup and email confirmation were not performed because they require the user's private details in an interactive terminal.
+- Data: no migrations or changes to stored accounts/application data. Account creation occurs only when the user completes the official signup prompts.
+- Rollback: restore these four files from the prior Git checkpoint. No dependency reinstall or data deletion is needed. No new DOCX was produced; the Markdown development log remains authoritative.
+
 ## Step 0.3.1 development — 4 November 2026
 
 - Request: automate castLabs DRM runtime installation and implementation, prompting only for required account information.

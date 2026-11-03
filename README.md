@@ -14,7 +14,7 @@ npm run drm:setup
 
 The script installs an isolated Python EVS client, installs the pinned ECS runtime, runs syntax and automated checks, and checks real Widevine EME capability in a hidden window using a separate test profile. Installations run without additional windows. If Python or Git is missing, it attempts installation with Windows Package Manager; managed PCs may require administrator assistance if policy blocks installation.
 
-On first use, choose login or signup. The official EVS client then requests the required account details, password and, for signup, email confirmation code directly in your terminal. **Do not send passwords in chat.** Valid cached tokens are reused on later runs. These optional commands select account handling directly:
+On first use, setup automatically starts creating a new castLabs EVS account. The official EVS client requests the required account details, password and email confirmation code directly in your terminal. **Do not send passwords in chat.** Saved accounts are reused on later runs to avoid duplicate signup. Use `--login` if you already have an account, or `--signup` to explicitly start signup even when local account configuration exists:
 
 ```powershell
 npm run drm:setup -- --signup
