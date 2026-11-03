@@ -25,8 +25,9 @@ function npmCommand() {
 
 async function main() {
   const flags = new Set(process.argv.slice(2));
-  for (const flag of flags) if (!['--prepare-only', '--signup', '--login'].includes(flag)) throw new Error(`Unknown option: ${flag}`);
-  if (flags.has('--signup') && flags.has('--login')) throw new Error('Choose either --signup or --login.');
+  const accountFlags = ['--signup', '--login', '--reset-password', '--confirm-reset'];
+  for (const flag of flags) if (!['--prepare-only', ...accountFlags].includes(flag)) throw new Error(`Unknown option: ${flag}`);
+  if (accountFlags.filter(flag => flags.has(flag)).length > 1) throw new Error('Choose only one account option: --signup, --login, --reset-password or --confirm-reset.');
   if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('This setup targets Windows x64 with x64 Node.js.');
   const [major, minor] = process.versions.node.split('.').map(Number);
   if (major < 22 || (major === 22 && minor < 12)) throw new Error('castLabs requires Node.js 22.12 or newer.');
@@ -74,9 +75,14 @@ async function main() {
   if (!process.stdin.isTTY) throw new Error('Open a VS Code terminal and run npm run drm:setup for private EVS prompts. Do not send credentials in chat.');
   // Start signup automatically on first use; reuse saved accounts on subsequent setup runs.
 
-  const accountCommand = flags.has('--signup') ? 'signup' : flags.has('--login') ? 'reauth'
+  // Password recovery uses official email verification and secret password prompts, preserving account details.
+
+  const accountCommand = flags.has('--reset-password') ? 'reset' : flags.has('--confirm-reset') ? 'confirm-reset'
+    : flags.has('--signup') ? 'signup' : flags.has('--login') ? 'reauth'
     : fs.existsSync(evsEnvironment().EVS_CONFIG_FILE) ? null : 'signup';
   if (accountCommand === 'signup') console.log('Creating a new castLabs EVS account. Enter the requested details and email confirmation code in the official prompts below.');
+  if (accountCommand === 'reset') console.log('Requesting a password reset email. Enter your new password and email code in the official prompts below.');
+  if (accountCommand === 'confirm-reset') console.log('Completing your existing password reset. Enter your new password and the code already emailed to you.');
   if (accountCommand) await run(python, ['-m', 'castlabs_evs.account', accountCommand], {interactive: true, env: evsEnvironment()});
   await signPackage(path.join(root, 'node_modules/electron/dist'), {interactive: true});
   console.log('Production runtime signature verified. Start with npm start; build signed packages with npm run build:windows.');

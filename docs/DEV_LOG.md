@@ -1,5 +1,15 @@
 # Real Media Launcher development log
 
+## 4 November 2026 — Step 0.3.3 password recovery
+
+Request: recover a forgotten password for the remembered EVS account. Started from a clean working tree. Inspection of the installed official EVS client confirmed that account details are cached in its configuration, while password reset uses email confirmation and secret new-password prompts. No private configuration values were printed.
+
+Added `--reset-password` and `--confirm-reset` to `scripts/setup-drm.cjs`, preserving existing signup/login behavior and rejecting conflicting account options. The first option sends a code and continues confirmation; the second completes a previously requested reset without sending another code. Both use the official terminal client and continue signing after successful reauthentication. Updated `README.md`, `CHANGELOG.md` and this log.
+
+An official reset email request succeeded using the cached account name internally. An earlier noninteractive CLI attempt failed before making the request because the CLI required account-name confirmation. No existing account configuration was deleted and no password was changed by the agent. The user must run `npm run drm:setup -- --confirm-reset` in their terminal and enter a new password and emailed code privately.
+
+Verification: `npm run check` passed syntax checks and all 15 automated tests; `git diff --check` passed. Live reset confirmation, token refresh and subsequent production signing remain untested. Rollback restores these four files from the prior checkpoint and cannot undo external account actions. No migrations, automatic commits or new DOCX output occurred; this Markdown file remains the authoritative export source.
+
 ## 4 November 2026 — Step 0.3.2 default account signup
 
 Request: adjust the script to create a new castLabs account. From a clean working tree on `feature/castlabs-drm-setup`, changed `scripts/setup-drm.cjs` so first use automatically invokes the official EVS signup command without a login/signup selection prompt. Existing saved accounts are reused on subsequent default runs. `--signup` explicitly starts signup and `--login` explicitly authenticates an existing account. Updated `README.md`, `CHANGELOG.md` and this log.

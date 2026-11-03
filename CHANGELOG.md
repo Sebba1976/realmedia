@@ -1,5 +1,14 @@
 # Change log — Real Media Launcher
 
+## Step 0.3.3 development — 4 November 2026
+
+- Request: recover a forgotten castLabs password while preserving the remembered account.
+- Files: `scripts/setup-drm.cjs` adds mutually exclusive `--reset-password` and `--confirm-reset` account options; the official EVS client handles email verification, private new-password prompts and reauthentication before signing. `README.md` explains recovery and cached usernames; `docs/DEV_LOG.md` records the request and evidence.
+- Rationale: reset the existing account instead of creating duplicates or deleting cached account details.
+- Verification: requested an official password-reset email successfully for the cached account without printing its username or tokens. The initial noninteractive CLI attempt required account-name confirmation and sent no request; providing the cached name internally allowed the request to succeed. `npm run check` passed syntax checks and 15 automated tests; `git diff --check` passed. Password confirmation and subsequent signing require the user and remain untested.
+- Data: no local configuration was deleted or migrated. The reset code was requested; the password changes only after the user completes official confirmation. No password or email code was collected through chat.
+- Rollback: restore the four changed source/documentation files from the previous Git checkpoint. This does not undo the emailed reset request or a password subsequently changed on castLabs. No new DOCX was generated; the Markdown log remains authoritative.
+
 ## Step 0.3.2 development — 4 November 2026
 
 - Request: adjust setup to create a new castLabs account.

@@ -21,6 +21,8 @@ npm run drm:setup -- --signup
 npm run drm:setup -- --login
 ```
 
+If you have forgotten your password, run `npm run drm:setup -- --reset-password`. The official client sends a reset code to your registered email, then prompts privately for a new password, password confirmation and the email code. The old password is not required. If a reset code has already been requested, use `npm run drm:setup -- --confirm-reset` to finish without sending another code. Successful confirmation refreshes login tokens and setup continues to runtime signing. The remembered username comes from the local EVS configuration, not a hard-coded script value; keep that configuration to recover the existing account.
+
 After authentication the script production-signs the development runtime and verifies its signature. It does not force new signatures when EVS considers the existing signature valid. For installation and checks without account interaction, use `npm run drm:setup -- --prepare-only`; that mode does not complete production signing. If setup is interrupted, rerun it. For a file-lock error, close the launcher and retry. Account confirmation or reset problems can be resolved using the official EVS account client in `.drm-tools/venv/Scripts/python.exe` and the EVS guide linked below; avoid creating duplicate accounts.
 
 EVS stores account information and authorization tokens in `.drm-tools/evs/`, excluded from Git and packaged application files. The wrapper does not collect or record passwords. Treat the EVS configuration and cache as private files. Application data, existing streaming sessions and local library records use their existing locations. The smoke test uses `.drm-tools/smoke-profile/` and does not open the real launcher profile.
