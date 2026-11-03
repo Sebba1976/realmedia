@@ -1,0 +1,56 @@
+
+> real-media-launcher@0.3.0 check
+> node --check app.js && node --check electron/main.cjs && node --check electron/preload.cjs && npm test
+
+
+> real-media-launcher@0.3.0 test
+> node --test tests/*.test.cjs
+
+TAP version 13
+# Subtest: same mode embeds inside the existing fullscreen window, preserving home
+ok 1 - same mode embeds inside the existing fullscreen window, preserving home
+  ---
+  duration_ms: 12.706701
+  type: 'test'
+  ...
+# Subtest: external normal mode uses normal browser, not embedded view
+ok 2 - external normal mode uses normal browser, not embedded view
+  ---
+  duration_ms: 2.657932
+  type: 'test'
+  ...
+# Subtest: external fullscreen mode invokes documented Edge kiosk flags
+ok 3 - external fullscreen mode invokes documented Edge kiosk flags
+  ---
+  duration_ms: 1.558794
+  type: 'test'
+  ...
+# Subtest: rejects unsupported website modes and executable javascript URLs
+ok 4 - rejects unsupported website modes and executable javascript URLs
+  ---
+  duration_ms: 2.920508
+  type: 'test'
+  ...
+# Subtest: shortcut edit form keeps all three persisted values and UI passes mode to native bridge
+ok 5 - shortcut edit form keeps all three persisted values and UI passes mode to native bridge
+  ---
+  duration_ms: 0.463673
+  type: 'test'
+  ...
+# Subtest: right-click on embedded site offers Home, Settings and Exit without external windows
+ok 6 - right-click on embedded site offers Home, Settings and Exit without external windows
+  ---
+  duration_ms: 2.579857
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 76.593417
+
+Build attempt: unavailable in this environment; electron-builder executable is not installed.

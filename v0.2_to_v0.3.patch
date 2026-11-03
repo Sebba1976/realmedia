@@ -1,0 +1,302 @@
+--- v0.2/app.js
++++ v0.3/app.js
+@@ -18,7 +18,7 @@
+ function ico(item){const glyph=item.type==='shortcut'?'↗':item.type==='playlist'?'♫':item.group==='music'?'♫':item.group==='series'?'▣':'▶';return item.logo?`<img alt="" src="${escapeHTML(item.logo)}" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'glyph',textContent:'${glyph}'}))">`:`<span class="glyph">${glyph}</span>`}
+ function render(){const q=$('search').value.trim().toLowerCase();const title={home:'Your media',movies:'Movies',series:'Series',music:'Music',playlists:'Playlists',library:'All media files'};const subtitle={home:'Shortcuts, saved groups and recently indexed media.',movies:'Movies discovered in your folders.',series:'Series detected by filename.',music:'Audio files indexed locally.',playlists:'Your custom media collections.',library:'Search everything in the indexed library.'};$('pageTitle').textContent=title[tab];$('pageSub').textContent=subtitle[tab];document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));const enriched=[...shortcuts.map(x=>({...x,type:'shortcut'})),...playlists.map(x=>({...x,type:'playlist'}))];let items=tab==='home'?[...enriched,...files.slice().sort((a,b)=>b.modified-a.modified).slice(0,16)]:tab==='playlists'?playlists.map(x=>({...x,type:'playlist'})):tab==='library'?files:files.filter(x=>x.group===tab);items=items.filter(x=>(x.name+' '+(x.path||'')+' '+(x.group||'')).toLowerCase().includes(q));$('tiles').innerHTML=items.map(x=>`<article class="tile" tabindex="0" data-id="${escapeHTML(x.id)}" data-kind="${escapeHTML(x.type||'file')}"><div class="art">${ico(x)}</div><h3 title="${escapeHTML(x.name)}">${escapeHTML(x.name)}</h3><p>${escapeHTML(x.type==='shortcut'?'Website / App':x.type==='playlist'?`${(x.items||[]).length} items`:(x.group||'file')+' · '+(x.path||''))}</p>${x.type==='shortcut'||x.type==='playlist'?'<button class="edit" aria-label="Edit item">⋯</button>':''}</article>`).join('');$('empty').hidden=items.length>0}
+ function imageFromFile(file){return new Promise((res,rej)=>{if(!file){res(null);return}if(file.size>2_000_000){rej(Error('Image must be under 2 MB'));return}const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(file)})}
+-function shortcutEditor(item){showModal(item?'Edit shortcut':'Add shortcut',`<form id="shortcutForm" class="form"><label>Name<input name="name" required maxlength="80" value="${escapeHTML(item?.name||'')}"></label><label>Website or app URL<input name="url" required placeholder="https://example.com, app URI, or C:\\Program Files\\App\\app.exe" value="${escapeHTML(item?.url||'')}"></label><label>Logo URL (optional, automatically suggested from site)<input name="logo" placeholder="https://.../logo.png" value="${escapeHTML(item?.logo?.startsWith('data:')?'':item?.logo||'')}"></label><label>Custom image (optional, replaces logo URL)<input name="image" type="file" accept="image/*"></label><label><span>Launch mode</span><select name="mode"><option value="same" ${item?.mode==='same'?'selected':''}>Current window (launcher navigates away)</option><option value="new" ${item?.mode!=='same'?'selected':''}>New window / app handler (recommended)</option></select></label><small class="muted">Full-screen settings apply only to this launcher. Websites and native apps control their own windows.</small><div class="buttons">${item?'<button type="button" id="deleteItem" class="ghost">Delete</button>':''}<button type="submit" class="primary">Save</button></div></form>`);if(item)$('deleteItem').onclick=async()=>{if(confirm('Delete this shortcut?')){await del('shortcuts',item.id);closeAll();await reload()}};$('shortcutForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;const name=f.elements.name.value.trim(),url=f.elements.url.value.trim();if(!/^(https?:\/\/|[a-z][a-z\d+.-]*:\/\/|[a-z]:[\\/].*\.exe$)/i.test(url)){toast('Enter a full website URL, app URI, or Windows .exe path');return}let logo=f.elements.logo.value.trim()||item?.logo||'';if(!logo&&/^https?:\/\//i.test(url)){try{logo=new URL('/favicon.ico',url).href}catch{}}try{logo=await imageFromFile(f.elements.image.files[0])||logo;await put('shortcuts',{id:item?.id||makeId(),name,url,logo,mode:f.elements.mode.value});closeAll();await reload()}catch(err){toast(err.message)}}}
++function shortcutEditor(item){showModal(item?'Edit shortcut':'Add shortcut',`<form id="shortcutForm" class="form"><label>Name<input name="name" required maxlength="80" value="${escapeHTML(item?.name||'')}"></label><label>Website or app URL<input name="url" required placeholder="https://example.com, app URI, or C:\\Program Files\\App\\app.exe" value="${escapeHTML(item?.url||'')}"></label><label>Logo URL (optional, automatically suggested from site)<input name="logo" placeholder="https://.../logo.png" value="${escapeHTML(item?.logo?.startsWith('data:')?'':item?.logo||'')}"></label><label>Custom image (optional, replaces logo URL)<input name="image" type="file" accept="image/*"></label><label><span>Launch mode</span><select name="mode"><option value="same" ${(!item||item.mode==='same')?'selected':''}>Inside launcher (same full-screen window)</option><option value="fullscreen" ${item?.mode==='fullscreen'?'selected':''}>External full-screen (Microsoft Edge kiosk)</option><option value="new" ${item?.mode==='new'?'selected':''}>External normal (new browser window)</option></select></label><small class="muted">Inside launcher keeps the home screen open beneath the website (Home / Ctrl+Alt+H returns). Edge kiosk requires Windows and may not retain streaming sign-ins. Native applications manage their own full-screen settings.</small><div class="buttons">${item?'<button type="button" id="deleteItem" class="ghost">Delete</button>':''}<button type="submit" class="primary">Save</button></div></form>`);if(item)$('deleteItem').onclick=async()=>{if(confirm('Delete this shortcut?')){await del('shortcuts',item.id);closeAll();await reload()}};$('shortcutForm').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;const name=f.elements.name.value.trim(),url=f.elements.url.value.trim();if(!/^(https?:\/\/|[a-z][a-z\d+.-]*:\/\/|[a-z]:[\\/].*\.exe$)/i.test(url)){toast('Enter a full website URL, app URI, or Windows .exe path');return}let logo=f.elements.logo.value.trim()||item?.logo||'';if(!logo&&/^https?:\/\//i.test(url)){try{logo=new URL('/favicon.ico',url).href}catch{}}try{logo=await imageFromFile(f.elements.image.files[0])||logo;await put('shortcuts',{id:item?.id||makeId(),name,url,logo,mode:f.elements.mode.value});closeAll();await reload()}catch(err){toast(err.message)}}}
+ async function addFolder(){closeAll();if(window.nativeMedia){try{const folder=await window.nativeMedia.chooseFolder();if(!folder)return;const existing=folders.find(f=>f.nativePath===folder.path);if(existing){toast('Folder already added');return}const record={id:makeId(),name:folder.name,nativePath:folder.path,lastSync:0,checkpoint:null};await put('folders',record);await reload();await syncFolder(record,false);return}catch(e){toast('Could not add folder: '+e.message);return}}if(!window.showDirectoryPicker){toast('Folder scanning requires Chrome or Edge on a secure origin.');return}try{const handle=await window.showDirectoryPicker({mode:'read'});const record={id:makeId(),name:handle.name,handle,lastSync:0,checkpoint:null};await put('folders',record);await reload();await syncFolder(record,false)}catch(e){if(e.name!=='AbortError')toast('Could not add folder: '+e.message)}}
+ async function* walk(handle,prefix=''){const entries=[];for await(const [name,h] of handle.entries())entries.push([name,h]);entries.sort((a,b)=>a[0].localeCompare(b[0]));for(const [name,h] of entries){const path=prefix?prefix+'/'+name:name;if(h.kind==='directory')yield* walk(h,path);else if(extGroup(name))yield {handle:h,path}}}
+ const idleEnough=()=>Date.now()-activityAt>12000;
+@@ -45,11 +45,11 @@
+ async function syncAll(full=false,background=false){if(scanning)return;if(!folders.length){if(!background)toast('Add a media folder first.');return}for(const folder of folders){if(background&&!idleEnough())break;await syncFolder(folder,full||!!folder.checkpoint,background)} }
+ function playlistEditor(item){const choices=files.map(f=>`<label><input type="checkbox" value="${escapeHTML(f.id)}" ${(item?.items||[]).includes(f.id)?'checked':''}>${escapeHTML(f.name)}</label>`).join('');showModal(item?'Edit playlist':'Create playlist',`<form class="form" id="playlistForm"><label>Playlist name<input name="name" required value="${escapeHTML(item?.name||'')}"></label><div class="playlistFiles">${choices||'<p class="muted">Index some media first.</p>'}</div><div class="buttons">${item?'<button type="button" id="deleteItem" class="ghost">Delete</button>':''}<button type="submit" class="primary">Save playlist</button></div></form>`);if(item)$('deleteItem').onclick=async()=>{if(confirm('Delete playlist?')){await del('playlists',item.id);closeAll();await reload()}};$('playlistForm').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const items=[...form.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value);await put('playlists',{id:item?.id||makeId(),name:form.elements.name.value.trim(),items});closeAll();await reload()}}
+ async function openFile(f){const folder=folders.find(x=>x.id===f.folderId);if(folder?.nativePath&&window.nativeMedia){try{await window.nativeMedia.openMedia(folder.nativePath,f.path);return}catch(e){toast('Cannot open media: '+e.message);return}}if(!folder?.handle){toast('Source folder unavailable. Re-add folder.');return}try{let h=folder.handle;for(const segment of f.path.split('/').slice(0,-1))h=await h.getDirectoryHandle(segment);const file=await(await h.getFileHandle(f.path.split('/').at(-1))).getFile();const url=URL.createObjectURL(file);showModal(f.name,`<video id="player" controls autoplay style="width:100%;max-height:60vh" src="${url}"></video><p class="muted">Playback requires a codec supported by this browser. Original file is not modified.</p>`);$('player').onerror=()=>toast('Codec not supported by this browser.');$('closeModal').onclick=()=>{URL.revokeObjectURL(url);closeAll()}}catch(err){toast('Cannot open file: '+err.message)}}
+-async function activateCard(id,kind,editing){if(kind==='shortcut'){const item=shortcuts.find(x=>x.id===id);if(!item)return;if(editing){shortcutEditor(item);return}if(window.nativeMedia){try{await window.nativeMedia.launch(item.url);return}catch(e){toast('Launch failed: '+e.message);return}}if(item.mode==='same')location.href=item.url;else{const w=window.open(item.url,'_blank');if(!w)toast('Popup blocked: enable popups or choose current window')}}else if(kind==='playlist'){const p=playlists.find(x=>x.id===id);if(editing){playlistEditor(p);return}const selected=files.filter(x=>p.items.includes(x.id));showModal(p.name,`<div class="form">${selected.map(f=>`<button class="ghost playItem" data-id="${escapeHTML(f.id)}">▶ ${escapeHTML(f.name)}</button>`).join('')||'<p>No indexed files in playlist.</p>'}</div>`);document.querySelectorAll('.playItem').forEach(btn=>btn.onclick=()=>openFile(files.find(f=>f.id===btn.dataset.id)))}else{const f=files.find(x=>x.id===id);if(f)openFile(f)}}
+-function help(){showModal('How it works',`<div class="help"><p><b>Install:</b> Serve this folder over localhost or HTTPS; in Chrome/Edge choose Install app. Its manifest requests full-screen display. Press F11 if the operating system does not honour full-screen.</p><p><b>Shortcuts:</b> Add website URLs or supported app URI schemes. A site favicon is suggested automatically; upload a custom image or enter a logo URL.</p><p><b>Folders:</b> Use Chrome or Edge to grant read access to a directory. Mapped network drives might be selectable, depending on browser/OS. Files are indexed locally in IndexedDB and playback uses the browser's codecs.</p><p><b>Incremental sync:</b> Checks each filename's modified timestamp against the last completed scan. Files deleted or renamed are reliably reconciled only by a full scan. Full scans can pause during detected interaction; the next idle scan resumes from the checkpoint.</p><p><b>Important platform limits:</b> Browser PWAs cannot guarantee that external apps open full-screen, detect when external apps close, run background directory scans after being suspended, use global shortcuts, or automatically regain focus. These require a Windows desktop companion.</p><p><b>Controls:</b> Right-click anywhere for the menu; use <code>Ctrl+Shift+Q</code> to exit full-screen while the launcher is focused. Browser/OS may intercept shortcuts.</p></div>`)}
++async function activateCard(id,kind,editing){if(kind==='shortcut'){const item=shortcuts.find(x=>x.id===id);if(!item)return;if(editing){shortcutEditor(item);return}if(window.nativeMedia){try{await window.nativeMedia.launch({url:item.url,mode:item.mode||'same'});return}catch(e){toast('Launch failed: '+e.message);return}}if((item.mode||'same')==='same')location.href=item.url;else{if(item.mode==='fullscreen')toast('External full-screen requires the Windows desktop edition.');else{const w=window.open(item.url,'_blank');if(!w)toast('Popup blocked: enable popups or choose current window')}}}else if(kind==='playlist'){const p=playlists.find(x=>x.id===id);if(editing){playlistEditor(p);return}const selected=files.filter(x=>p.items.includes(x.id));showModal(p.name,`<div class="form">${selected.map(f=>`<button class="ghost playItem" data-id="${escapeHTML(f.id)}">▶ ${escapeHTML(f.name)}</button>`).join('')||'<p>No indexed files in playlist.</p>'}</div>`);document.querySelectorAll('.playItem').forEach(btn=>btn.onclick=()=>openFile(files.find(f=>f.id===btn.dataset.id)))}else{const f=files.find(x=>x.id===id);if(f)openFile(f)}}
++function help(){showModal('How it works',`<div class="help"><p><b>Install:</b> Serve this folder over localhost or HTTPS; in Chrome/Edge choose Install app. Its manifest requests full-screen display. Press F11 if the operating system does not honour full-screen.</p><p><b>Shortcuts:</b> Add website URLs or supported app URI schemes. A site favicon is suggested automatically; upload a custom image or enter a logo URL. In the Windows edition, Inside launcher opens sites in the same full-screen window. External full-screen starts Microsoft Edge in kiosk mode; External normal opens the system browser. Embedded streaming DRM and third-party sign-in popups may be unsupported.</p><p><b>Folders:</b> Use Chrome or Edge to grant read access to a directory. Mapped network drives might be selectable, depending on browser/OS. Files are indexed locally in IndexedDB and playback uses the browser's codecs.</p><p><b>Incremental sync:</b> Checks each filename's modified timestamp against the last completed scan. Files deleted or renamed are reliably reconciled only by a full scan. Full scans can pause during detected interaction; the next idle scan resumes from the checkpoint.</p><p><b>Important platform limits:</b> Browser PWAs cannot guarantee that external apps open full-screen, detect when external apps close, run background directory scans after being suspended, use global shortcuts, or automatically regain focus. These require a Windows desktop companion.</p><p><b>Controls:</b> Right-click anywhere for the menu; use <code>Ctrl+Alt+H</code> to return Home, or <code>Ctrl+Alt+X</code> to exit the Windows edition. Browser-only mode uses <code>Ctrl+Shift+Q</code>. Browser/OS may intercept shortcuts.</p></div>`)}
+ async function exportJSON(){const out={format:'real-media-launcher-v1',created:new Date().toISOString(),shortcuts,playlists,files,folders:folders.map(({handle,...r})=>r),prefs:{autoScan}};const blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='real-media-launcher-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+ async function importJSON(file){try{const data=JSON.parse(await file.text());if(data.format!=='real-media-launcher-v1')throw Error('Unknown backup format');if(!confirm('Merge imported entries into this device?'))return;for(const [store,items] of [['shortcuts',data.shortcuts],['playlists',data.playlists],['files',data.files],['folders',data.folders]])for(const item of items||[])await put(store,item);await reload();toast('Imported. Re-add folders to grant file permissions.')}catch(err){toast('Import failed: '+err.message)}}
+ function handleAction(action){closeAll();switch(action){case 'addShortcut':shortcutEditor();break;case 'addFolder':addFolder();break;case 'addPlaylist':playlistEditor();break;case 'sync':syncAll(false);break;case 'fullScan':fullScan();break;case 'fullscreen':window.nativeMedia?window.nativeMedia.fullscreen():document.documentElement.requestFullscreen?.().catch(()=>toast('Full-screen request denied'));break;case 'export':exportJSON();break;case 'import':$('importFile').click();break;case 'help':help();break;case 'exit':window.nativeMedia?window.nativeMedia.exit():document.fullscreenElement?document.exitFullscreen():window.close();break}}
+ async function fullScan(){if(window.nativeMedia){await syncAll(true,false);return}if(!folders.length){toast('Add a folder first');return}if(!confirm('Full rescan checks all indexed files and removes entries no longer present. Continue?'))return;for(const folder of folders){const existing=files.filter(x=>x.folderId===folder.id).map(x=>x.id);await syncFolder(folder,true,false);if(folder.checkpoint===null){const current=await getAll('files');const currentIds=new Set(current.filter(x=>x.folderId===folder.id).map(x=>x.id));/* For deletion reconciliation, scan again only for names (avoids removing valid entries on interrupted scans). */ const onDisk=new Set();try{for await(const f of walk(folder.handle))onDisk.add(folder.id+':'+f.path);for(const id of existing)if(!onDisk.has(id))await del('files',id)}catch(err){toast('Could not reconcile deletions: '+err.message)}}}await reload()}
+ function onActivity(){activityAt=Date.now();if(scanning)abortScan=true}
+-document.addEventListener('DOMContentLoaded',async()=>{try{await openDB()}catch(err){toast('Database unavailable: '+err.message)}$('menuBtn').onclick=showDrawer;$('searchBtn').onclick=()=>{const panel=$('searchPanel');panel.hidden=!panel.hidden;if(!panel.hidden)$('search').focus();else{$('search').value='';render()}};$('closeSearch').onclick=()=>{$('searchPanel').hidden=true;$('search').value='';render()};$('addBtn').onclick=()=>shortcutEditor();$('syncBtn').onclick=()=>syncAll();$('closeModal').onclick=closeAll;$('overlay').onclick=closeAll;document.querySelectorAll('[data-close]').forEach(x=>x.onclick=closeAll);document.querySelectorAll('[data-action]').forEach(x=>x.onclick=()=>handleAction(x.dataset.action));document.querySelectorAll('[data-tab]').forEach(x=>x.onclick=()=>{tab=x.dataset.tab;render()});$('search').oninput=render;$('tiles').addEventListener('click',e=>{const c=e.target.closest('.tile');if(c)activateCard(c.dataset.id,c.dataset.kind,!!e.target.closest('.edit'))});$('tiles').addEventListener('keydown',e=>{if(e.key==='Enter'){const c=e.target.closest('.tile');if(c)activateCard(c.dataset.id,c.dataset.kind,false)}});$('autoScan').onchange=async e=>{autoScan=e.target.checked;await put('prefs',{id:'settings',autoScan})};$('importFile').onchange=e=>{if(e.target.files[0])importJSON(e.target.files[0]);e.target.value=''};document.addEventListener('contextmenu',e=>{if(!e.target.closest('input,video')){e.preventDefault();showDrawer()}});document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='q'){e.preventDefault();handleAction('exit')}if(e.key==='Escape')closeAll()});['pointerdown','keydown','wheel'].forEach(type=>window.addEventListener(type,onActivity,{passive:true}));window.addEventListener('blur',()=>{activityAt=Date.now()});setInterval(()=>{if(!autoScan||scanning||(!window.nativeMedia&&document.hidden)||!(window.nativeMedia?true:idleEnough())||Date.now()-lastIdleTry<180000)return;lastIdleTry=Date.now();if(folders.some(f=>f.checkpoint))syncAll(true,true);else if(folders.some(f=>Date.now()-(f.lastSync||0)>3600000))syncAll(false,true)},15000);if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});});
++document.addEventListener('DOMContentLoaded',async()=>{try{await openDB()}catch(err){toast('Database unavailable: '+err.message)}if(window.nativeMedia?.onLaunchState){window.nativeMedia.onLaunchState(state=>{const open=!!state?.open;document.body.classList.toggle('remote-open',open);$('homeBtn').hidden=!open;});$('homeBtn').onclick=()=>window.nativeMedia.home();window.nativeMedia.onOpenSettings?.(showDrawer);}$('menuBtn').onclick=showDrawer;$('searchBtn').onclick=()=>{const panel=$('searchPanel');panel.hidden=!panel.hidden;if(!panel.hidden)$('search').focus();else{$('search').value='';render()}};$('closeSearch').onclick=()=>{$('searchPanel').hidden=true;$('search').value='';render()};$('addBtn').onclick=()=>shortcutEditor();$('syncBtn').onclick=()=>syncAll();$('closeModal').onclick=closeAll;$('overlay').onclick=closeAll;document.querySelectorAll('[data-close]').forEach(x=>x.onclick=closeAll);document.querySelectorAll('[data-action]').forEach(x=>x.onclick=()=>handleAction(x.dataset.action));document.querySelectorAll('[data-tab]').forEach(x=>x.onclick=()=>{tab=x.dataset.tab;render()});$('search').oninput=render;$('tiles').addEventListener('click',e=>{const c=e.target.closest('.tile');if(c)activateCard(c.dataset.id,c.dataset.kind,!!e.target.closest('.edit'))});$('tiles').addEventListener('keydown',e=>{if(e.key==='Enter'){const c=e.target.closest('.tile');if(c)activateCard(c.dataset.id,c.dataset.kind,false)}});$('autoScan').onchange=async e=>{autoScan=e.target.checked;await put('prefs',{id:'settings',autoScan})};$('importFile').onchange=e=>{if(e.target.files[0])importJSON(e.target.files[0]);e.target.value=''};document.addEventListener('contextmenu',e=>{if(!e.target.closest('input,video')){e.preventDefault();showDrawer()}});document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='q'){e.preventDefault();handleAction('exit')}if(e.key==='Escape')closeAll()});['pointerdown','keydown','wheel'].forEach(type=>window.addEventListener(type,onActivity,{passive:true}));window.addEventListener('blur',()=>{activityAt=Date.now()});setInterval(()=>{if(!autoScan||scanning||(!window.nativeMedia&&document.hidden)||!(window.nativeMedia?true:idleEnough())||Date.now()-lastIdleTry<180000)return;lastIdleTry=Date.now();if(folders.some(f=>f.checkpoint))syncAll(true,true);else if(folders.some(f=>Date.now()-(f.lastSync||0)>3600000))syncAll(false,true)},15000);if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});});
+--- v0.2/index.html
++++ v0.3/index.html
+@@ -1,5 +1,5 @@
+ <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#10141d"><meta name="description" content="Real Media Launcher"><title>Real Media Launcher</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="stylesheet" href="style.css"></head><body>
+-<header><div class="brand"><span class="brand-mark">▶</span><div><strong>Real Media</strong><small>Launcher</small></div></div><div class="top-actions"><span id="syncStatus" class="status">Ready</span><button id="syncBtn" class="icon-btn" title="Sync media library" aria-label="Sync media library">⟳</button><button id="searchBtn" class="icon-btn" title="Search" aria-label="Search">⌛</button><button id="addBtn" class="icon-btn add-icon" title="Add shortcut" aria-label="Add shortcut">＋</button><button id="menuBtn" class="ghost" title="Menu">☰</button></div></header>
++<header><div class="brand"><span class="brand-mark">▶</span><div><strong>Real Media</strong><small>Launcher</small></div></div><div class="top-actions"><button id="homeBtn" class="home-btn" title="Return to launcher home" aria-label="Return to launcher home" hidden>← Home</button><span id="syncStatus" class="status">Ready</span><button id="syncBtn" class="icon-btn" title="Sync media library" aria-label="Sync media library">⟳</button><button id="searchBtn" class="icon-btn" title="Search" aria-label="Search">⌛</button><button id="addBtn" class="icon-btn add-icon" title="Add shortcut" aria-label="Add shortcut">＋</button><button id="menuBtn" class="ghost" title="Menu">☰</button></div></header>
+ <nav id="tabs" aria-label="Sections"><button data-tab="home" class="active">Home</button><button data-tab="movies">Movies</button><button data-tab="series">Series</button><button data-tab="music">Music</button><button data-tab="playlists">Playlists</button><button data-tab="library">All files</button></nav>
+ <main><div class="heading"><div><h1 id="pageTitle">Your media</h1><p id="pageSub">Your shortcuts and media, together.</p></div><div id="searchPanel" class="search-panel" hidden><input id="search" type="search" placeholder="Search shortcuts and media…" aria-label="Search"><button id="closeSearch" class="icon-btn" aria-label="Close search">✕</button></div></div><section id="tiles" class="tiles"></section><div id="empty" class="empty" hidden>No items yet. Choose <b>＋</b> to get started.</div></main>
+ <div id="overlay" class="overlay" hidden></div><aside id="drawer" class="drawer" aria-label="Settings" hidden><div class="drawerHead"><h2>Menu</h2><button data-close="drawer" class="ghost">✕</button></div><button data-action="addShortcut">＋ Add shortcut</button><button data-action="addFolder">▣ Add media folder</button><button data-action="addPlaylist">♫ Create playlist</button><button data-action="sync">⟳ Incremental sync</button><button data-action="fullScan">↻ Full rescan</button><hr><label class="toggle"><input id="autoScan" type="checkbox" checked> Index during idle time</label><button data-action="fullscreen">⛶ Full-screen launcher</button><button data-action="export">⇩ Export settings & library index</button><button data-action="import">⇧ Import settings & library index</button><button data-action="help">ⓘ Help & limitations</button><button data-action="exit">⏻ Exit full-screen / close tab</button><p class="muted">Settings and media index are stored locally on this device.</p></aside>
+--- v0.2/style.css
++++ v0.3/style.css
+@@ -24,3 +24,9 @@
+ .search-panel{display:flex;align-items:center;gap:7px;position:absolute;right:0;top:7px;background:#171f2e;padding:5px;border-radius:14px;z-index:3;box-shadow:0 6px 20px #0008}
+ .search-panel input{width:min(430px,52vw);border:0;background:#252f42}
+ @media(max-width:650px){header{padding:15px 12px}.heading{min-height:85px}main{padding-top:25px}.tiles{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:18px 11px}.art{border-radius:13px}.icon-btn{width:36px;height:36px;font-size:21px}.search-panel{left:0;right:0;top:0}.search-panel input{flex:1;width:0}}
++
++/* v0.3: keep a visible Home control while an unprivileged website fills the Electron window. */
++.home-btn{background:#526cf2;color:#fff;border-radius:999px;padding:11px 20px;font-weight:700}
++.home-btn:hover{background:#6a83f9}
++.remote-open #syncStatus,.remote-open #syncBtn,.remote-open #searchBtn,.remote-open #addBtn,.remote-open #menuBtn{display:none}
++.remote-open nav,.remote-open main{visibility:hidden}
+--- v0.2/electron/main.cjs
++++ v0.3/electron/main.cjs
+@@ -1,27 +1,106 @@
+ 'use strict';
+-const {app,BrowserWindow,ipcMain,dialog,shell,globalShortcut,powerMonitor} = require('electron');
++const {app,BrowserWindow,WebContentsView,ipcMain,dialog,shell,Menu,globalShortcut,powerMonitor} = require('electron');
+ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+ const {spawn}=require('node:child_process');
+-let mainWindow=null, runningScan=false;
++let mainWindow=null, remoteView=null, runningScan=false;
+ // In electron-builder portable mode, keep settings and indexes beside the executable.
+ if(process.env.PORTABLE_EXECUTABLE_DIR){const portableData=path.join(process.env.PORTABLE_EXECUTABLE_DIR,'RealMediaLauncherData');require('node:fs').mkdirSync(portableData,{recursive:true});app.setPath('userData',portableData)}
+ const supported=new Set(['mp3','flac','wav','m4a','aac','ogg','opus','wma','aiff','mp4','mkv','mov','avi','webm','m4v','wmv','mpeg','mpg','ts']);
+ const databasePath=()=>path.join(app.getPath('userData'),'scan-state.json');
+ async function readScanState(){try{return JSON.parse(await fs.readFile(databasePath(),'utf8'))}catch{return {}}}
+ async function writeScanState(data){const dst=databasePath();await fs.mkdir(path.dirname(dst),{recursive:true});const tmp=dst+'.tmp';await fs.writeFile(tmp,JSON.stringify(data));await fs.rename(tmp,dst)}
+-function restore(){if(mainWindow&&!mainWindow.isDestroyed()){mainWindow.show();mainWindow.setFullScreen(true);mainWindow.focus()}}
++// Remote websites must NEVER be loaded into the privileged launcher webContents.
++// A separate sandboxed WebContentsView keeps the launcher and its IndexedDB alive.
++function isWebUrl(url){try{const u=new URL(url);return u.protocol==='https:'||u.protocol==='http:'}catch{return false}}
++function sendRemoteState(open){if(mainWindow&&!mainWindow.isDestroyed()&&!mainWindow.webContents.isDestroyed())mainWindow.webContents.send('shortcut:state',{open})}
++function closeRemote(){
++ if(!remoteView)return;
++ const old=remoteView;remoteView=null;
++ if(mainWindow&&!mainWindow.isDestroyed())mainWindow.contentView.removeChildView(old);
++ if(!old.webContents.isDestroyed())old.webContents.close();
++ sendRemoteState(false);
++}
++function restore(){
++ if(!mainWindow||mainWindow.isDestroyed())return;
++ closeRemote();mainWindow.show();mainWindow.setFullScreen(true);mainWindow.focus();
++}
++function resizeRemote(){
++ if(!remoteView||!mainWindow||mainWindow.isDestroyed())return;
++ const [width,height]=mainWindow.getContentSize();
++ // Leave the launcher header visible for its Home button and app title.
++ const top=Math.min(86,Math.max(0,height-64));
++ remoteView.setBounds({x:0,y:top,width,height:Math.max(1,height-top)});
++}
++function openInsideLauncher(url){
++ if(!isWebUrl(url))throw Error('Only HTTP(S) websites can open inside the launcher');
++ if(!mainWindow||mainWindow.isDestroyed())throw Error('Launcher window unavailable');
++ closeRemote();mainWindow.setFullScreen(true);
++ const view=new WebContentsView({webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,partition:'persist:streaming-sites'}});
++ remoteView=view;
++ view.setBackgroundColor('#0c1018');
++ // Popup requests stay in this same window. Some external login flows may require an external browser.
++ view.webContents.setWindowOpenHandler(({url:next})=>{
++  if(isWebUrl(next))queueMicrotask(()=>{if(remoteView===view&&!view.webContents.isDestroyed())void view.webContents.loadURL(next).catch(()=>{})});
++  return {action:'deny'};
++ });
++ view.webContents.on('will-navigate',(event,next)=>{if(!isWebUrl(event.url||next))event.preventDefault()});
++ view.webContents.on('will-redirect',(event,next)=>{if(!isWebUrl(event.url||next))event.preventDefault()});
++ view.webContents.on('context-menu',()=>{
++  Menu.buildFromTemplate([
++   {label:'Return Home',click:restore},
++   {label:'Launcher Settings',click:()=>{restore();mainWindow?.webContents.send('shortcut:open-settings')}},
++   {type:'separator'},
++   {label:'Exit Real Media Launcher',click:()=>app.quit()}
++  ]).popup({window:mainWindow});
++ });
++ mainWindow.contentView.addChildView(view);resizeRemote();sendRemoteState(true);
++ void view.webContents.loadURL(url).catch(err=>{
++  if(remoteView===view){closeRemote();dialog.showErrorBox('Website could not open',String(err.message||err))}
++ });
++ return {type:'inside-launcher',monitored:true};
++}
+ function createWindow(){mainWindow=new BrowserWindow({width:1360,height:820,show:false,backgroundColor:'#0c1018',autoHideMenuBar:true,fullscreen:true,icon:path.join(__dirname,'..','icons','icon-512.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false}});
+  mainWindow.loadFile(path.join(__dirname,'..','index.html'));
+  mainWindow.once('ready-to-show',()=>{mainWindow.show();mainWindow.setFullScreen(true)});
+- mainWindow.webContents.setWindowOpenHandler(({url})=>{if(/^https?:\/\//i.test(url))shell.openExternal(url);return {action:'deny'}});
+- mainWindow.webContents.on('will-navigate',(e,url)=>{if(!url.startsWith('file:')){e.preventDefault();if(/^https?:\/\//i.test(url))shell.openExternal(url)}});
+- mainWindow.on('closed',()=>mainWindow=null)
++ mainWindow.on('resize',resizeRemote);
++ mainWindow.webContents.setWindowOpenHandler(({url})=>{if(isWebUrl(url))void shell.openExternal(url);return {action:'deny'}});
++ mainWindow.webContents.on('will-navigate',(e,url)=>{const next=e.url||url||'';if(!next.startsWith('file:')){e.preventDefault();if(isWebUrl(next))void shell.openExternal(next)}});
++ mainWindow.on('closed',()=>{closeRemote();mainWindow=null});
+ }
+ function requirePathInside(root,relative){const absolute=path.resolve(root,...relative.split('/'));const base=path.resolve(root);if(absolute!==base&&!absolute.startsWith(base+path.sep))throw Error('Invalid media path');return absolute}
+-async function launch(url){if(/^https?:\/\//i.test(url)){await shell.openExternal(url);return {type:'external-browser',monitored:false}}
+- if(/^[A-Za-z]:[\\/]/.test(url)&&/\.exe$/i.test(url)){const executable=path.resolve(url);await fs.access(executable);const child=spawn(executable,[],{shell:false,detached:false,stdio:'ignore'});child.once('exit',restore);child.once('error',()=>{});return {type:'process',monitored:true}}
++async function findEdge(){
++ if(process.platform!=='win32')return null;
++ const roots=[process.env['PROGRAMFILES(X86)'],process.env.ProgramFiles,process.env.LOCALAPPDATA].filter(Boolean);
++ for(const root of roots){const target=path.join(root,'Microsoft','Edge','Application','msedge.exe');try{await fs.access(target);return target}catch{}}
++ return null;
++}
++async function launch(input){
++ // Older bridge callers supply a string; v0.3 sends {url,mode}.
++ const url=typeof input==='string'?input:input?.url;
++ const mode=typeof input==='string'?'same':input?.mode||'same';
++ if(typeof url!=='string'||url.length>4096)throw Error('Invalid shortcut');
++ if(isWebUrl(url)){
++  if(mode==='same')return openInsideLauncher(url);
++  if(mode==='fullscreen'){
++   const edge=await findEdge();
++   if(!edge)throw Error('Microsoft Edge was not found. Choose Inside launcher or External normal.');
++   // Edge supports this documented full-screen signage/kiosk mode on Windows.
++   const child=spawn(edge,['--kiosk',url,'--edge-kiosk-type=fullscreen','--no-first-run'],{shell:false,detached:false,stdio:'ignore',windowsHide:false});
++   child.once('error',err=>{dialog.showErrorBox('Could not start Edge',String(err.message||err))});
++   return {type:'external-fullscreen-edge',monitored:false};
++  }
++  if(mode==='new'){await shell.openExternal(url);return {type:'external-browser',monitored:false}}
++  throw Error('Unknown website launch mode');
++ }
++ if(/^[A-Za-z]:[\\/]/.test(url)&&/\.exe$/i.test(url)){
++  const executable=path.resolve(url);await fs.access(executable);
++  const child=spawn(executable,[],{shell:false,detached:false,stdio:'ignore'});
++  child.once('exit',restore);child.once('error',()=>{});
++  return {type:'process',monitored:true,fullscreenControlledByApp:true};
++ }
+  if(/^[a-z][a-z0-9+.-]*:\/\//i.test(url)){await shell.openExternal(url);return {type:'uri-handler',monitored:false}}
+- throw Error('Use an HTTPS website, registered URI scheme or full .exe path')}
++ throw Error('Use an HTTPS website, registered URI scheme or full .exe path');
++}
+ async function scanFolder(opts){if(runningScan)throw Error('Another scan is running');runningScan=true;
+  const root=path.resolve(opts.path), id=opts.id,started=Date.now(),state=await readScanState();
+  try{
+@@ -55,7 +134,8 @@
+  ipcMain.handle('folder:choose',async()=>{const result=await dialog.showOpenDialog(mainWindow,{properties:['openDirectory']});if(result.canceled)return null;return {path:result.filePaths[0],name:path.basename(result.filePaths[0])}});
+  ipcMain.handle('folder:scan',(_,options)=>scanFolder(options));
+  ipcMain.handle('media:open',async(_,root,relative)=>{const filename=requirePathInside(root,relative);const err=await shell.openPath(filename);if(err)throw Error(err);return true});
+- ipcMain.handle('shortcut:launch',(_,url)=>launch(url));
++ ipcMain.handle('shortcut:launch',(_,input)=>launch(input));
++ ipcMain.handle('shortcut:home',()=>{restore();return true});
+  ipcMain.handle('window:fullscreen',()=>{mainWindow?.setFullScreen(true)});
+  ipcMain.handle('window:exit',()=>app.quit());
+  createWindow();
+--- v0.2/electron/preload.cjs
++++ v0.3/electron/preload.cjs
+@@ -4,7 +4,10 @@
+  chooseFolder:()=>ipcRenderer.invoke('folder:choose'),
+  scanFolder:opts=>ipcRenderer.invoke('folder:scan',opts),
+  openMedia:(root,relative)=>ipcRenderer.invoke('media:open',root,relative),
+- launch:url=>ipcRenderer.invoke('shortcut:launch',url),
++ launch:input=>ipcRenderer.invoke('shortcut:launch',input),
++ home:()=>ipcRenderer.invoke('shortcut:home'),
++ onLaunchState:callback=>{const listener=(_event,state)=>callback(state);ipcRenderer.on('shortcut:state',listener);return ()=>ipcRenderer.removeListener('shortcut:state',listener)},
++ onOpenSettings:callback=>{const listener=()=>callback();ipcRenderer.on('shortcut:open-settings',listener);return ()=>ipcRenderer.removeListener('shortcut:open-settings',listener)},
+  fullscreen:()=>ipcRenderer.invoke('window:fullscreen'),
+  exit:()=>ipcRenderer.invoke('window:exit')
+ }));
+--- v0.2/package.json
++++ v0.3/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name":"real-media-launcher",
+   "productName":"Real Media Launcher",
+-  "version":"0.2.0",
++  "version":"0.3.0",
+   "private":true,
+   "description":"Full-screen media hub and Windows launcher",
+   "main":"electron/main.cjs",
+@@ -9,7 +9,8 @@
+     "start":"electron .",
+     "build:windows":"electron-builder --win nsis portable --x64",
+     "build:windows:dir":"electron-builder --win dir --x64",
+-    "check":"node --check app.js && node --check electron/main.cjs && node --check electron/preload.cjs"
++    "check":"node --check app.js && node --check electron/main.cjs && node --check electron/preload.cjs && npm test",
++    "test":"node --test tests/launch.test.cjs"
+   },
+   "devDependencies":{"electron":"^37.0.0","electron-builder":"^26.0.12"},
+   "build":{
+--- v0.2/README.md
++++ v0.3/README.md
+@@ -1,4 +1,4 @@
+-# Real Media Launcher v0.2.0
++# Real Media Launcher v0.3.0
+ 
+ An installable Windows media home screen, with the existing browser/PWA mode preserved.
+ 
+@@ -13,25 +13,32 @@
+    ```powershell
+    npm install
+    npm run check
++   npm start              # Run/test the native desktop application
+    npm run build:windows
+    ```
+ 
+ 4. Look in `dist/` for:
+-   - `Real-Media-Launcher-Setup-0.2.0.exe`
+-   - `Real-Media-Launcher-Portable-0.2.0.exe`
++   - `Real-Media-Launcher-Setup-0.3.0.exe`
++   - `Real-Media-Launcher-Portable-0.3.0.exe`
+ 
+ Use `npm start` to test the native app before packaging. Windows builds are **not bundled** in the project ZIP; they are generated by the build command.
+ 
+ ## Windows features
+ 
+ - Native, full-screen Electron home screen; shortcut tiles remain editable.
++- Three working website launch modes: **Inside launcher** (default), **External full-screen (Edge kiosk)**, and **External normal**. Existing shortcut records retain their saved mode.
++- **Inside launcher** uses a sandboxed WebContentsView inside the current Electron window, keeping the home screen and its storage loaded; no separate browser window is created. The launcher header contains a **← Home** button and right-click on the website opens Home / Settings / Exit.
++- **External full-screen** uses Windows Microsoft Edge kiosk signage mode. **Edge kiosk is InPrivate**, so sign-ins generally do not persist and some streaming services or browser extensions may not work. The launcher cannot reliably detect that external Edge closes.
++- **External normal** uses the default browser, as in earlier releases.
++- The Windows Electron application starts fullscreen; this does not give it control over another program's own fullscreen behaviour. DRM websites may reject embedding or lack playback capability in Electron. For those sites, use one of the external modes.
+ - Folder picker accepts local directories and accessible network drive locations. UNC paths may be used when accessible through Windows' directory picker.
+ - Timestamp-based incremental index: only modified or newly discovered files are updated; directory traversal is still required to find changes.
+ - Idle background scan: checks Windows' system idle time (45 seconds), pauses when the user resumes using the PC, stores a pathname checkpoint, and resumes later. Scans are performed while the app process runs, not after it exits.
+ - Full rescan (menu) reconciles deletions and renamed files when completed. Full scans also preserve checkpointed progress.
+ - IndexedDB stores the playlists, shortcuts, library metadata, and folder locations; native scanner progress is stored in Electron's app data folder. The portable edition uses a sibling `RealMediaLauncherData` directory where writable.
+ - External applications: enter an absolute `.exe` path or registered URI handler. A directly launched executable is monitored, and the home screen is re-focused when that process exits, subject to Windows focus rules.
+-- Websites use the default browser to retain DRM/streaming compatibility; their closing cannot be reliably monitored, and the launcher cannot universally force them to full-screen. Browser app shortcuts may be configured separately through Windows launchers.
++- External applications and registered URI schemes still launch through Windows and cannot be universally forced fullscreen. The directly launched .exe process is monitored; website launches in Edge/the default browser cannot be reliably monitored.
++- The embedded website view is sandboxed with no Electron native bridge, while the launcher continues to run beneath it.
+ - Global shortcuts: `Ctrl+Alt+H` for Home and `Ctrl+Alt+X` for Exit (unless unavailable due to a shortcut collision). Right-click opens the settings menu.
+ - Native media files are opened with Windows' default registered player, which allows more codecs than the embedded browser player.
+ 
+@@ -47,4 +54,15 @@
+ 
+ ## Development status
+ 
+-Source JavaScript syntax has been checked. Automated on-Windows integration tests and real Windows executable packaging have **not** been performed in this environment. The Electron and electron-builder dependencies must be downloaded on a machine with npm registry access. Antivirus and SmartScreen may warn about unsigned executables. This is an unsigned development build, not a production code-signed release.
++Source JavaScript syntax and six automated main-process launch-mode tests passed locally. These tests use Electron API mocks, not a real browser engine. Automated on-Windows integration tests and real Windows executable packaging have **not** been performed in this environment. The Electron and electron-builder dependencies must be downloaded on a machine with npm registry access. Antivirus and SmartScreen may warn about unsigned executables. This is an unsigned development build, not a production code-signed release.
++
++## Shortcut launch-mode quick test (v0.3)
++
++1. Open `npm start`, add a shortcut for `https://example.org` and leave **Inside launcher** selected.
++2. Select the tile. The site should open below the header in the existing, fullscreen Electron window with **← Home** visible.
++3. Select **Home** (or `Ctrl+Alt+H`), edit the tile and choose **External normal**. Verify the default browser opens.
++4. Change to **External full-screen** and verify Microsoft Edge opens in kiosk mode. Exit the Edge window using `Alt+F4` as permitted by Windows policies.
++5. Confirm right-click inside an embedded page shows launcher Home / Settings / Exit.
++6. Verify existing playlists, folders and preferences remain. For DRM sites such as Netflix, a separate streaming playback check is required.
++
++**Upgrading:** This release does not delete or reset the Electron app's userData or IndexedDB database. Keep the `RealMediaLauncherData` folder alongside a portable edition when replacing the EXE. The app's origin and database name are unchanged from v0.2.
+--- v0.2/CHANGELOG.md
++++ v0.3/CHANGELOG.md
+@@ -1,4 +1,23 @@
+ # Change log — Real Media Launcher
++
++## 0.3.0 — 4 November 2026
++
++- Fixed: Electron now receives each shortcut's saved `mode`; v0.2 previously ignored it and opened every HTTP(S) URL externally.
++- Added **Inside launcher** mode using an isolated, sandboxed `WebContentsView` in the existing full-screen window. Existing launcher state and IndexedDB stay loaded.
++- Added **External full-screen** mode using Windows Microsoft Edge documented kiosk/full-screen command arguments.
++- Retained **External normal** mode, with backward-compatible handling for shortcuts saved as `new`; old `same` selections are now honoured.
++- Set **Inside launcher** as the default when creating a new shortcut.
++- Added **← Home** button and right-click website menu: Home, Launcher Settings, Exit. Global `Ctrl+Alt+H` still restores Home.
++- Preserved existing PWA, media scanning, playlists, app icon layout, data storage schema and build workflow; service-worker cache upgraded to v3.
++- Added six automated mode-routing and home/context-menu tests (Node `node:test` with Electron API mocks); `npm run check` includes these tests.
++
++### Verification / limitations
++
++- `npm run check` passes all six tests and syntax checks. The runtime tests are mocks; Windows + real Electron/streaming sites still require integration testing.
++- This environment lacks installed Electron/electron-builder packages, so `.exe` artifacts cannot be built or verified here.
++- Embedded-site DRM may not play; popup-based authentication can fail because new windows are intentionally suppressed.
++- Edge kiosk operates in InPrivate mode and does not retain ordinary streaming sign-ins; its window closure is not reliably observable.
++- Third-party Windows programs cannot universally be forced full-screen.
+ 
+ ## 0.2.0 — 3 November 2026
+ 
+--- v0.2/sw.js
++++ v0.3/sw.js
+@@ -1 +1 @@
+-const CACHE='real-media-launcher-v2';const ASSETS=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){const c=r.clone();caches.open(CACHE).then(cache=>cache.put(e.request,c))}return r}).catch(()=>caches.match(e.request)))})
++const CACHE='real-media-launcher-v3';const ASSETS=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){const c=r.clone();caches.open(CACHE).then(cache=>cache.put(e.request,c))}return r}).catch(()=>caches.match(e.request)))})

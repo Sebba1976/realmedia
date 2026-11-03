@@ -1,0 +1,26 @@
+{
+  "name":"real-media-launcher",
+  "productName":"Real Media Launcher",
+  "version":"0.3.0",
+  "private":true,
+  "description":"Full-screen media hub and Windows launcher",
+  "main":"electron/main.cjs",
+  "scripts":{
+    "start":"electron .",
+    "build:windows":"electron-builder --win nsis portable --x64",
+    "build:windows:dir":"electron-builder --win dir --x64",
+    "check":"node --check app.js && node --check electron/main.cjs && node --check electron/preload.cjs && npm test",
+    "test":"node --test tests/launch.test.cjs"
+  },
+  "devDependencies":{"electron":"^37.0.0","electron-builder":"^26.0.12"},
+  "build":{
+    "appId":"com.realapps.medialauncher",
+    "productName":"Real Media Launcher",
+    "directories":{"output":"dist"},
+    "files":["index.html","style.css","app.js","manifest.webmanifest","sw.js","icons/**/*","electron/**/*","package.json"],
+    "asar":true,
+    "win":{"icon":"icons/icon.ico","target":[{"target":"nsis","arch":["x64"]},{"target":"portable","arch":["x64"]}]},
+    "nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true,"artifactName":"Real-Media-Launcher-Setup-${version}.${ext}"},
+    "portable":{"artifactName":"Real-Media-Launcher-Portable-${version}.${ext}"}
+  }
+}
