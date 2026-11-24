@@ -1,0 +1,18 @@
+22 November 2026 — v0.14.2
+
+Request: visible video, five-second slide-away bottom controls, local pointer/touch reveal, remote-hidden controls.
+
+Cause: Electron's Intermediate D3D child obscured the mpv child even though playback telemetry advanced. Fix: a dedicated BaseWindow/native helper suppresses only that host's unused compositor child and maintains mpv visibility. No renderer or codec substitution/transcoding is involved.
+
+Verification:
+- npm run check: 78 tests passed.
+- node tests/video-surface-smoke.cjs: actual AV1 + 6-channel Opus playback; 23/28 desktop samples contained colour-bar video pixels. Five-second hide/full-height resize, local reveal, remote pause/telemetry remaining hidden, and verified native fixture click-to-reveal passed.
+- node tests/player-smoke.cjs: real engine, hidden/inert renderer controls, local reveal, audio/source-output reporting, queue and automatic music advance passed.
+- npm run test:desktop: existing regression suite passed.
+- npm run build:windows:dir -- --config.directories.output=.drm-tools/verification-v0142/build: unpacked x64 packaging passed; native helper is external to ASAR.
+
+Limits: not tested with the user's movie file, physical touchscreen, other GPU drivers, installed EXE deployment, physical 5.1/Atmos or HDR. The native click exercises the pointer-compatible touch path, not touchscreen hardware. Earlier player telemetry alone did not establish visible pixels; this test does.
+
+Data: no schema, stored library, credentials, media-file, dependency or runtime changes. Existing staged/untracked work and both CMD entry points were preserved. Version advanced exactly once from 0.14.1.
+
+Rollback: stop playback and reverse only this iteration's reviewed changes/new helper/controller/test files and version markers. Preserve all prior dirty work and user data. No automatic commit or DOCX was produced.

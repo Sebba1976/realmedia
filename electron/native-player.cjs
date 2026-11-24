@@ -1,0 +1,61 @@
+'use strict';
+
+// mpv decodes in its own process. JSON IPC is private and renderer commands are whitelisted.
+// Video is parented to a dedicated in-app surface, leaving the bottom controls accessible.
+
+const net=require('node:net'),path=require('node:path'),fs=require('node:fs/promises'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
+const {createPlayerControls}=require('./player-controls.cjs');
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function playerOptions(input={}){return {buffer:Math.max(0,Math.min(300,Number(input.buffer)||0)),channels:['auto-safe','stereo','5.1,stereo','7.1,5.1,stereo'].includes(input.channels)?input.channels:'auto-safe',passthrough:input.passthrough===true,subtitlesOff:input.subtitlesOff===true};}
+function createNativePlayer({BaseWindow,getWindow,executable,emit,logFile,screen}){
+ let host,child,stackHelper,socket,starting,boundWindow,requestId=0,buffer='',closed=false,current=null,videoVisible=false,options=playerOptions({buffer:15});
+ const pending=new Map(),state={playing:false,paused:false,time:0,duration:0,volume:80,muted:false};
+ const send=(command)=>new Promise((resolve,reject)=>{if(!socket||socket.destroyed)return reject(Error('Player is not connected'));const id=++requestId;const timer=setTimeout(()=>{pending.delete(id);reject(Error('Player response timed out'));},4000);pending.set(id,{resolve,reject,timer});socket.write(JSON.stringify({command,request_id:id})+'\n');});
+ let updateTimer,pointerTimer,layoutTimer;
+ const update=()=>{if(!updateTimer)updateTimer=setTimeout(()=>{updateTimer=null;emit({...state,current,videoVisible});},200);};
+ const resize=()=>{const main=getWindow();if(host&&!host.isDestroyed()&&main&&!main.isDestroyed()){const bounds=main.getContentBounds();host.setBounds({x:bounds.x,y:bounds.y,width:bounds.width,height:Math.max(80,bounds.height)});}};
+ const controls=createPlayerControls(value=>{Object.assign(state,value);clearTimeout(layoutTimer);emit({...state,current,videoVisible});if(value.controlsVisible)resize();else layoutTimer=setTimeout(resize,220);});
+ function hide(){videoVisible=false;if(host&&!host.isDestroyed())host.hide();update();}
+ function show(){if(!current||current.audio)return;videoVisible=true;resize();host?.showInactive();update();}
+ async function start(){
+  if(socket&&!socket.destroyed)return;
+  if(starting)return starting;
+  starting=(async()=>{
+   await fs.access(executable).catch(()=>{throw Error('Playback runtime missing. Run npm run setup:player, or use BUILD-WINDOWS.cmd.');});
+   const main=getWindow();if(!main||main.isDestroyed())throw Error('Launcher window unavailable');
+   closed=false;
+   if(host&&!host.isDestroyed())host.destroy();
+   // Host no web page here; the private helper keeps mpv above Electron's compositor child.
+
+   // Disable native frame/shadow decoration around the video surface.
+
+   host=new BaseWindow({parent:main,show:false,frame:false,focusable:false,thickFrame:false,hasShadow:false,roundedCorners:false,resizable:false,skipTaskbar:true,backgroundColor:'#000000'});
+   resize();
+   const pipe='\\\\.\\pipe\\rml-player-'+crypto.randomUUID(),wid=host.getNativeWindowHandle().readUInt32LE(0);
+   const args=['--no-config','--load-scripts=no','--ytdl=no','--idle=yes','--keep-open=no','--force-window=yes','--osc=no','--cursor-autohide=3000','--input-default-bindings=no','--input-cursor-passthrough=yes','--input-vo-keyboard=no','--input-terminal=no','--terminal=no','--hwdec=auto-safe','--vo=gpu-next','--ao=wasapi','--audio-fallback-to-null=no','--audio-display=no','--cache=yes','--cache-pause=yes','--cache-pause-initial=yes','--demuxer-max-bytes=256MiB','--demuxer-max-back-bytes=32MiB','--volume=80','--wid='+wid,'--input-ipc-server='+pipe];
+   if(logFile)args.push('--log-file='+logFile);
+   child=spawn(executable,args,{shell:false,windowsHide:false,stdio:'ignore'});
+   let launchError;child.once('error',error=>{launchError=error;});child.once('exit',()=>{stackHelper?.kill();closed=true;socket?.destroy();if(host&&!host.isDestroyed())host.hide();state.playing=false;update();for(const item of pending.values()){clearTimeout(item.timer);item.reject(Error('Player closed'));}pending.clear();});
+   const deadline=Date.now()+7000;
+   while(Date.now()<deadline){if(launchError)throw launchError;if(closed)throw Error('mpv exited during startup');try{socket=await new Promise((resolve,reject)=>{const candidate=net.createConnection(pipe);candidate.once('connect',()=>{candidate.removeListener('error',reject);resolve(candidate);});candidate.once('error',error=>{candidate.destroy();reject(error);});});break;}catch{await delay(80);}}
+   if(!socket||socket.destroyed)throw Error('Could not connect to playback runtime');
+   buffer='';socket.on('error',error=>{emit({...state,error:error.message});});socket.on('data',chunk=>{buffer+=chunk;let index;while((index=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,index);buffer=buffer.slice(index+1);try{const message=JSON.parse(line);if(message.request_id){const item=pending.get(message.request_id);if(item){pending.delete(message.request_id);clearTimeout(item.timer);message.error==='success'?item.resolve(message.data):item.reject(Error(message.error));}}if(message.event==='client-message'&&message.args?.[0]==='rml-reveal')controls.local();if(message.event==='property-change'){const names={'time-pos':'time',duration:'duration',pause:'paused',mute:'muted',volume:'volume','audio-params':'sourceAudio','audio-out-params':'outputAudio','demuxer-cache-duration':'buffered','paused-for-cache':'buffering','hwdec-current':'hardware','frame-drop-count':'dropped','track-list':'tracks',aid:'audioTrack',sid:'subtitleTrack'};if(names[message.name]){state[names[message.name]]=message.data;update();}}if(message.event==='end-file'&&message.reason==='eof'){state.playing=false;emit({...state,current,ended:true});}if(message.event==='end-file'&&message.reason==='error'){state.playing=false;emit({...state,current,error:message.file_error||'Decode/playback failed'});}}catch{}}});
+   for(const [index,name] of ['time-pos','duration','pause','mute','volume','audio-params','audio-out-params','demuxer-cache-duration','paused-for-cache','hwdec-current','frame-drop-count','track-list','aid','sid'].entries())await send(['observe_property',index+1,name]);
+   const helper=path.join(__dirname,'video-host.ps1').replace(/app\.asar([\\/])/,'app.asar.unpacked$1');
+   stackHelper=spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',helper,'-HostWindow',String(wid),'-VideoPid',String(child.pid),'-LauncherPid',String(process.pid)],{shell:false,windowsHide:true,stdio:['ignore','pipe','ignore']});
+   await new Promise((resolve,reject)=>{let output='';const timer=setTimeout(()=>reject(Error('Video surface could not be attached')),5000);stackHelper.stdout.on('data',chunk=>{output+=chunk;let end;while((end=output.indexOf('\n'))>=0){const line=output.slice(0,end).trim();output=output.slice(end+1);if(line==='READY'){clearTimeout(timer);resolve();}if(line==='LOCAL'){getWindow()?.focus();controls.local();}}});stackHelper.once('error',error=>{clearTimeout(timer);reject(error);});stackHelper.once('exit',()=>{clearTimeout(timer);reject(Error('Video surface helper exited'));});});
+   await send(['define-section','rml-controls','MBTN_LEFT script-message rml-reveal','force']);await send(['enable-section','rml-controls']);
+   if(screen&&!pointerTimer)pointerTimer=setInterval(()=>{const main=getWindow();if(current&&main&&!main.isDestroyed()&&main.isVisible()&&!main.isMinimized())controls.pointer(screen.getCursorScreenPoint(),main.getContentBounds());},100);
+   if(boundWindow!==main){boundWindow=main;main.on('resize',resize);main.on('move',resize);main.on('minimize',()=>host?.hide());main.on('restore',()=>{if(videoVisible)show();});}
+  })().catch(error=>{stackHelper?.kill();child?.kill();host?.destroy();socket=null;throw error;}).finally(()=>{starting=null;});
+  return starting;
+ }
+ async function configure(value){options=playerOptions(value);if(socket&&!socket.destroyed){for(const [name,val] of Object.entries({'cache-secs':options.buffer,'demuxer-readahead-secs':options.buffer,'cache-pause-wait':Math.min(options.buffer,30),'audio-channels':options.channels,'audio-spdif':options.passthrough?'ac3,eac3,dts,dts-hd,truehd':''}))await send(['set_property',name,val]);}return options;}
+ // Reapply the saved subtitle default for each file, while allowing manual selection during playback.
+
+ async function play(value){await start();await configure(options);current=value;controls.start();state.time=0;state.duration=0;state.sourceAudio=null;state.outputAudio=null;state.playing=true;await send(['set_property','vid',value.audio?'no':'auto']);await send(['set_property','sid',options.subtitlesOff?'no':'auto']);await send(['loadfile',value.filename,'replace']);await send(['set_property','pause',false]);value.audio?hide():show();update();return true;}
+ async function command(value){switch(value.action){case 'pause':return send(['cycle','pause']);case 'seek':{const seconds=Number(value.value);if(!Number.isFinite(seconds))throw Error('Invalid seek');return send(['seek',Math.max(0,seconds),'absolute']);}case 'volume':return send(['set_property','volume',Math.max(0,Math.min(100,Number(value.value)||0))]);case 'mute':return send(['cycle','mute']);case 'audio':case 'subtitle':{const id=value.value==='no'?'no':Number(value.value);if(id!=='no'&&(!Number.isInteger(id)||id<0))throw Error('Invalid track');return send(['set_property',value.action==='audio'?'aid':'sid',id]);}case 'stop':current=null;state.playing=false;controls.stop();hide();return socket&&!socket.destroyed?send(['stop']):true;case 'back':hide();return true;case 'show':show();return true;default:throw Error('Unsupported playback command');}}
+ function stop(){closed=true;controls.dispose();clearTimeout(updateTimer);clearTimeout(layoutTimer);clearInterval(pointerTimer);stackHelper?.stdout?.removeAllListeners('data');stackHelper?.removeAllListeners('exit');child?.removeAllListeners('exit');socket?.removeAllListeners('data');for(const item of pending.values()){clearTimeout(item.timer);item.reject(Error('Player closed'));}pending.clear();stackHelper?.kill();socket?.destroy();child?.kill();if(host&&!host.isDestroyed())host.destroy();}
+ return {play,command,configure,stop,hide,getHost:()=>host,remoteInput:()=>controls.remote(),localInput:()=>controls.local(),state:()=>({...state,current,videoVisible})};
+}
+module.exports={createNativePlayer,playerOptions};

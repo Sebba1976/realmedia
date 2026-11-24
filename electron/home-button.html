@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Return to Real Media Launcher</title>
+<style>
+/* Keep Home completely outside the window until the invisible edge sensor is reached. */
+
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font:16px system-ui}
+button{position:absolute;top:0;width:116px;height:48px;border:1px solid #8297ff;border-radius:12px;background:#1b2533;color:white;cursor:pointer;transition:transform .18s;visibility:hidden;touch-action:none}
+body.right button{right:0;transform:translateX(116px)}body.left button{left:0;transform:translateX(-116px)}
+button.expanded{transform:translateX(0)!important;visibility:visible;outline:2px solid white;outline-offset:-3px}
+/* A nearly transparent hit surface lets Windows deliver touch at the selected edge. */
+
+#edgeSensor{position:absolute;top:0;width:8px;height:48px;background:rgba(0,0,0,.004);touch-action:none}
+body.right #edgeSensor{right:0}body.left #edgeSensor{left:0}body.revealed #edgeSensor{display:none}
+</style><body><div id="edgeSensor" aria-hidden="true"></div><button type="button" aria-label="Return to Real Media Launcher">← Home</button><script src="home-button-ui.js"></script></body></html>

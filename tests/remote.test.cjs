@@ -1,0 +1,40 @@
+'use strict';
+
+// Exercise real TLS, authentication, persistence and revocation without a production profile.
+
+const test=require('node:test'),assert=require('node:assert/strict'),https=require('node:https'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
+const {createCertificate}=require('../electron/remote-tls.cjs');
+const {createRemoteServer,validateAction}=require('../electron/remote-server.cjs');
+test('local certificates validate their signature, key and network names',()=>{
+ const pair=createCertificate(['localhost','127.0.0.1','192.168.1.40']);const cert=new crypto.X509Certificate(pair.cert);
+ assert.ok(cert.verify(cert.publicKey));assert.ok(cert.checkPrivateKey(crypto.createPrivateKey(pair.key)));assert.equal(cert.checkIP('192.168.1.40'),'192.168.1.40');assert.equal(cert.checkHost('localhost'),'localhost');
+});
+test('remote actions are restricted and trackpad movement is bounded',()=>{
+ assert.throws(()=>validateAction({action:'exec',command:'calc'}));assert.throws(()=>validateAction({action:'move',dx:NaN,dy:0}));assert.deepEqual(validateAction({action:'move',dx:900,dy:-300}),{action:'move',dx:200,dy:-200});
+ const frame='11111111-1111-1111-1111-111111111111';assert.throws(()=>validateAction({action:'screen-tap',frame,x:2,y:.5}));assert.throws(()=>validateAction({action:'screen-tap',frame:'bad',x:.5,y:.5}));assert.deepEqual(validateAction({action:'screen-scroll',frame,x:.2,y:.3,dx:300,dy:-300}),{action:'screen-scroll',frame,x:.2,y:.3,dx:200,dy:-200});
+});
+test('PIN handshake gates control, persists devices, rejects hostile origins and revokes access',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'rml-remote-test-'));const port=22000+Math.floor(Math.random()*5000),seen=[];
+ let captures=0;let server=await createRemoteServer({directory,port,setupPort:port+1,discovery:false,onScreen:async()=>{captures++;return {id:'11111111-1111-1111-1111-111111111111',image:Buffer.from('jpeg')};},onAction:async value=>{seen.push(value);return true;}});
+ t.after(async()=>{await server.stop();await fs.rm(directory,{recursive:true,force:true});});
+ assert.equal(server.status().enabled,false);await assert.rejects(server.configure({enabled:true}));await assert.rejects(server.configure({enabled:true,pin:'12'}));
+ await server.configure({enabled:true,pin:'1357'});
+ const certificate=JSON.parse(await fs.readFile(path.join(directory,'remote-settings.json'),'utf8')).cert;
+ const request=(route,data,token,origin)=>new Promise((resolve,reject)=>{const req=https.request({hostname:'localhost',port,path:route,method:data?'POST':'GET',ca:certificate,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(origin?{Origin:origin}:{}),...(data?{'Content-Type':'application/json'}:{})}},res=>{let body='';res.on('data',chunk=>body+=chunk);res.on('end',()=>{let result;try{result=JSON.parse(body);}catch{result=body;}resolve({code:res.statusCode,body:result});});});req.on('error',reject);req.end(data?JSON.stringify(data):undefined);});
+ assert.equal((await request('/api/control',{action:'home'})).code,401);
+ assert.equal((await request('/api/screen')).code,401);assert.equal(captures,0);
+ assert.equal((await request('/api/pair',{pin:'0000'})).code,401);
+ const paired=await request('/api/pair',{pin:'1357'});assert.equal(paired.code,200);const token=paired.body.token;
+ assert.equal((await request('/api/control',{action:'home'},token,'https://attacker.example')).code,403);
+ assert.equal((await request('/api/screen',null,token,'https://attacker.example')).code,403);assert.equal(captures,0);assert.equal((await request('/api/screen',null,token)).body,'jpeg');assert.equal(captures,1);
+ assert.equal((await request('/api/control',{action:'exec'},token)).code,400);
+ assert.equal((await request('/api/control',{action:'home'},token)).code,200);assert.deepEqual(seen,[{action:'home'}]);
+ assert.equal((await request('/remote.js')).code,200);assert.equal((await request('/manifest.webmanifest')).body.display,'standalone');
+ await server.stop();server=await createRemoteServer({directory,port,setupPort:port+1,discovery:false,onAction:async()=>true});await server.start();
+ assert.equal((await request('/api/status',null,token)).code,200);
+ await server.configure({enabled:true,pin:'2468'});
+ assert.equal((await request('/api/status',null,token)).code,401);
+ for(let i=0;i<5;i++)assert.equal((await request('/api/pair',{pin:'0000'})).code,401);
+ assert.equal((await request('/api/pair',{pin:'2468'})).code,429);
+ const saved=await fs.readFile(path.join(directory,'remote-settings.json'),'utf8');assert.ok(!saved.includes('"pin":'));assert.ok(!saved.includes(token));
+});

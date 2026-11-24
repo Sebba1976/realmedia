@@ -7,13 +7,15 @@ const path=require('node:path');
 const vm=require('node:vm');
 const {EventEmitter}=require('node:events');
 
-async function setup(components){
- const handlers=new Map(), opened=[], processes=[], windows=[], views=[], added=[], removed=[], menus=[], errors=[];
- const shell={openExternal:async url=>{opened.push(url)},openPath:async()=>''};
+async function setup(){
+ let remoteOptions;
+ const handlers=new Map(), opened=[], openedPaths=[], processes=[], windows=[], views=[], added=[], removed=[], menus=[], sessions=[];
+ const shell={openExternal:async url=>{opened.push(url)},openPath:async target=>{openedPaths.push(target);return ''}};
  class FakeContents extends EventEmitter{
-  constructor(){super();this.closed=false;this.urls=[];this.messages=[];}
+  constructor(){super();this.closed=false;this.urls=[];this.messages=[];this.insertedCSS=[];}
   isDestroyed(){return this.closed}
   close(){this.closed=true}
+  async insertCSS(css,opts){this.insertedCSS.push({css,opts});return "css-key"}
   setWindowOpenHandler(fn){this.openHandler=fn}
   async loadURL(url){this.urls.push(url)}
   loadFile(file){this.file=file}
@@ -34,51 +36,87 @@ async function setup(components){
   setBounds(bounds){this.bounds=bounds}
  }
  const electron={
-  components,
   app:{whenReady:()=>Promise.resolve(),on(){},quit(){},getPath:()=>'/tmp/test-rml'},
   BrowserWindow:FakeWindow,WebContentsView:FakeView,
   ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},
-  dialog:{showOpenDialog:async()=>({canceled:true}),showErrorBox:(...args)=>errors.push(args)},shell,
+  dialog:{showOpenDialog:async()=>({canceled:true}),showErrorBox(){}},shell,
   Menu:{buildFromTemplate:(items)=>{menus.push(items);return {popup(){}}}},
   globalShortcut:{register:()=>true,unregisterAll(){}},
   powerMonitor:{getSystemIdleTime:()=>99}
  };
- const spawn=(exe,args,options)=>{const child=new EventEmitter();processes.push({exe,args,options,child});return child};
+ const spawn=(exe,args,options)=>{
+  const child=new EventEmitter();child.pid=processes.length+100;child.kill=()=>{child.killed=true};
+  child.stdin={writes:[],write(value){this.writes.push(value)}};
+  child.stdout=new EventEmitter();
+  processes.push({exe,args,options,child});
+  if(exe==='powershell.exe')queueMicrotask(()=>child.stdout.emit('data',Buffer.from('READY\n')));
+  return child;
+ };
  const source=fs.readFileSync(path.join(__dirname,'..','electron','main.cjs'),'utf8');
  const processShim={platform:'win32',env:{ProgramFiles:'C:/Program Files'}};
  vm.runInNewContext(source,{
   require:(id)=>{
    if(id==='electron')return electron;
-   if(id==='./drm.cjs')return require('../electron/drm.cjs');
+   if(id==='./launch-session.cjs')return {createLaunchSession:async options=>{const session={options,status:'CLOSED',closeCalls:0,arm(pid){this.pid=pid},stop(){this.stopped=true},async input(value){this.lastInput=value;return 'INPUT_OK'},async close(command){this.command=command;this.closeCalls++;return this.status}};sessions.push(session);return session}};
+   if(id==='./remote-server.cjs')return {createRemoteServer:async options=>{remoteOptions=options;return {status:()=>({enabled:false}),stop:async()=>{}}}};
+   if(id.startsWith('./'))return require(path.join(__dirname,'..','electron',id));
    if(id==='node:child_process')return {spawn};
-   if(id==='node:fs/promises')return {...require(id),access:async file=>{if(file.endsWith('msedge.exe'))return;throw Error('missing')}};
+   if(id==='node:fs/promises')return {...require(id),access:async file=>{if(file.endsWith('msedge.exe')||file.endsWith('.exe')||file.endsWith('.lnk'))return;throw Error('missing')}};
    return require(id);
   },
   __dirname:path.join(__dirname,'..','electron'),process:processShim,
-  URL,queueMicrotask,setImmediate,Date,console,
+  URL,queueMicrotask,setImmediate,Date,console,setTimeout,clearTimeout,
  },{filename:'main.cjs'});
  await new Promise(resolve=>setImmediate(resolve));
- return {handlers,opened,processes,windows,views,added,removed,menus,errors};
+ return {handlers,opened,openedPaths,processes,windows,views,added,removed,menus,sessions,getRemote:()=>remoteOptions};
 }
 
-// Confirm browser creation follows DRM readiness and startup errors preserve the Home window.
-
-test('startup waits for Widevine before creating its browser window',async()=>{
- let release;
- const env=await setup({WIDEVINE_CDM_ID:'widevine',whenReady:()=>new Promise(resolve=>{release=resolve}),status:()=>({widevine:{version:'4.10.test'}})});
- assert.equal(env.windows.length,0);
- release();
- await new Promise(resolve=>setImmediate(resolve));
- assert.equal(env.windows.length,1);
- assert.equal(env.errors.length,0);
+test('remote settings require the launcher and remote Home requests Alt-F4 on the tracked app',async()=>{
+ const env=await setup();
+ await assert.rejects(env.handlers.get('remote:status')({sender:{}}),/Launcher only/);
+ await env.handlers.get('remote:status')({sender:env.windows[0].webContents});
+ await env.handlers.get('shortcut:launch')({}, {url:'C:\\Media\\Player.exe',kind:'local'});
+ await env.getRemote().onAction({action:'left'});assert.equal(env.sessions[0].lastInput.action,'left');
+ await env.getRemote().onAction({action:'home'});assert.equal(env.sessions[0].command,'ALT_F4');assert.equal(env.windows[0].focused,true);
 });
 
-test('Widevine failure keeps Home and external launch modes available',async()=>{
- const env=await setup({whenReady:async()=>{throw Error('Offline')}});
- assert.equal(env.windows.length,1);
- assert.match(env.errors[0][1],/Offline/);
- const result=await env.handlers.get('shortcut:launch')(null,{url:'https://example.org',mode:'new'});
- assert.equal(result.type,'external-browser');
+test('Home closes the tracked launch before restoring the launcher',async()=>{
+ const env=await setup();
+ await env.handlers.get('shortcut:launch')({}, {url:'C:\\Media\\Player.exe',kind:'local'});
+ const session=env.sessions[0];
+ assert.equal(session.pid,env.processes[0].child.pid);
+ assert.equal(await env.handlers.get('shortcut:home')(),true);
+ assert.equal(session.closeCalls,1);
+ assert.equal(session.stopped,true);
+ assert.equal(env.windows[0].focused,true);
+});
+
+test('Home leaves a save prompt open and allows another close attempt',async()=>{
+ const env=await setup();
+ await env.handlers.get('shortcut:launch')({}, {url:'C:\\Media\\Player.exe',kind:'local'});
+ const session=env.sessions[0];session.status='PENDING';
+ assert.equal(await env.handlers.get('shortcut:home')(),false);
+ assert.equal(env.windows[0].focused,undefined);
+ assert.equal(session.stopped,undefined);
+ session.status='CLOSED';
+ assert.equal(await env.handlers.get('shortcut:home')(),true);
+ assert.equal(session.closeCalls,2);
+});
+
+test('invalid launches discard their tracker without closing another window',async()=>{
+ const env=await setup();
+ await assert.rejects(env.handlers.get('shortcut:launch')({}, {url:'javascript:alert(1)'}));
+ assert.equal(env.sessions[0].stopped,true);
+ assert.equal(env.sessions[0].closeCalls,0);
+});
+
+test('opened files use the same close-before-Home session',async()=>{
+ const env=await setup();
+ await env.handlers.get('media:open')({},'/fixture','Movie.mp4');
+ assert.equal(env.sessions.length,1);
+ assert.ok(env.sessions[0].options.target.file.endsWith('Movie.mp4'));
+ assert.equal(await env.handlers.get('shortcut:home')(),true);
+ assert.equal(env.sessions[0].closeCalls,1);
 });
 
 test('same mode embeds inside the existing fullscreen window, preserving home',async()=>{
@@ -108,6 +146,21 @@ test('external normal mode uses normal browser, not embedded view',async()=>{
  assert.deepEqual(env.opened,['https://example.org']);
  assert.equal(env.views.length,0);
  assert.equal(env.processes.length,0);
+});
+
+// Registered app activation must not depend on a versioned executable path or follow explorer's early exit.
+
+test('Store shortcuts activate a validated stable app ID through Windows',async()=>{
+ const env=await setup();
+ const appId='SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify';
+ const result=await env.handlers.get('shortcut:launch')(null,{kind:'store',appId,url:'shell:AppsFolder\\'+appId});
+ assert.equal(result.type,'store-app');
+ assert.equal(result.monitored,false);
+ assert.equal(env.processes[0].exe,'explorer.exe');
+ assert.deepEqual(Array.from(env.processes[0].args),['shell:AppsFolder\\'+appId]);
+ env.processes[0].child.emit('exit',0);
+ assert.equal(env.windows[0].focused,undefined);
+ await assert.rejects(env.handlers.get('shortcut:launch')(null,{kind:'store',appId:'bad!App & calc',url:'store'}),/Select an installed/);
 });
 
 test('external fullscreen mode invokes documented Edge kiosk flags',async()=>{
@@ -146,4 +199,118 @@ test('right-click on embedded site offers Home, Settings and Exit without extern
  env.menus[0][1].click();
  assert.equal(env.removed.length,1);
  assert.ok(env.windows[0].webContents.messages.some(x=>x.channel==='shortcut:open-settings'));
+});
+
+
+test('local Windows exe runs with separate arguments, preserved path spaces, and cwd',async()=>{
+ const env=await setup();
+ const target='C:\\Program Files\\Media Player\\player.exe';
+ const result=await env.handlers.get('shortcut:launch')(null,{kind:'local',url:target,executable:target,arguments:'--fullscreen --profile "Living Room" --volume=80',cwd:''});
+ assert.equal(result.type,'process');
+ assert.equal(env.processes.length,1);
+ assert.equal(env.processes[0].exe,target);
+ assert.deepEqual(Array.from(env.processes[0].args),['--fullscreen','--profile','Living Room','--volume=80']);
+ assert.equal(env.processes[0].options.cwd,'C:\\Program Files\\Media Player');
+ assert.equal(env.processes[0].options.shell,false);
+ env.processes[0].child.emit('exit',0);
+ assert.equal(env.windows[0].focused,undefined,'rapid handoff exits must not cover the launched application');
+});
+
+test('local Windows .lnk launches through Windows shell with shortcut-embedded arguments',async()=>{
+ const env=await setup();
+ const shortcut='C:\\Users\\User\\Desktop\\Netflix.lnk';
+ const result=await env.handlers.get('shortcut:launch')(null,{kind:'local',url:shortcut,executable:shortcut});
+ assert.equal(result.type,'windows-shortcut');
+ assert.deepEqual(env.openedPaths,[shortcut]);
+ assert.equal(env.processes.length,0);
+ await assert.rejects(env.handlers.get('shortcut:launch')(null,{kind:'local',url:shortcut,arguments:'--fullscreen'}),/already include their own arguments/);
+});
+
+test('malformed argument quotes and relative executable paths are rejected',async()=>{
+ const env=await setup();
+ await assert.rejects(env.handlers.get('shortcut:launch')(null,{kind:'local',url:'C:\\Apps\\player.exe',arguments:'--profile "Unclosed'}),/Unclosed quote/);
+ await assert.rejects(env.handlers.get('shortcut:launch')(null,{kind:'local',url:'player.exe',executable:'player.exe'}),/absolute Windows/);
+});
+
+test('window modes are saved in editor and sent to native bridge',()=>{
+ const code=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
+ for(const mode of ['normal','maximized','fullscreen','kiosk'])assert.match(code,new RegExp(`<option value="${mode}"`));
+ assert.match(code,/windowMode:item.windowMode\|\|'normal'/);
+ assert.match(code,/windowMode:kind==='local'/);
+});
+
+test('maximised local app starts pre-launch window watcher and sends the PID',async()=>{
+ const env=await setup(),target='C:\\Apps\\player.exe';
+ const result=await env.handlers.get('shortcut:launch')(null,{kind:'local',url:target,windowMode:'maximized'});
+ assert.equal(result.windowMode,'maximized');
+ assert.equal(env.processes.length,2);
+ assert.equal(env.processes[0].exe,'powershell.exe');
+ assert.ok(env.processes[0].args.includes('maximized'));
+ assert.equal(env.processes[1].exe,target);
+ assert.deepEqual(env.processes[0].child.stdin.writes,['101\n']);
+ env.processes[0].child.stdout.emit('data',Buffer.from('CLOSED\n'));
+ assert.equal(env.windows[0].focused,true);
+});
+
+test('Chrome proxy fullscreen uses a window watcher, not --start-fullscreen',async()=>{
+ const env=await setup();
+ const target='C:\\Program Files\\Google\\Chrome\\Application\\chrome_proxy.exe';
+ const result=await env.handlers.get('shortcut:launch')(null,{kind:'local',url:target,arguments:'--profile-directory=Default --app-id=eppojlglocelodeimnohnlnionkobfln',windowMode:'fullscreen'});
+ assert.equal(result.windowMode,'fullscreen');
+ assert.ok(env.processes[0].args.includes('fullscreen'));
+ assert.equal(env.processes[1].exe,target);
+ assert.equal(env.processes[1].args.includes('--start-fullscreen'),false);
+ env.processes[1].child.emit('exit',0);
+ assert.equal(env.windows[0].focused,undefined,'proxy exit must not trigger launcher restore');
+});
+
+test('kiosk is restricted to Chrome/Edge and unknown modes rejected',async()=>{
+ const env=await setup();
+ const target='C:\\Apps\\player.exe';
+ await assert.rejects(env.handlers.get('shortcut:launch')(null,{kind:'local',url:target,windowMode:'kiosk'}),/only supported for Chrome\/Edge/);
+ await assert.rejects(env.handlers.get('shortcut:launch')(null,{kind:'local',url:target,windowMode:'fish'}),/Unknown application window mode/);
+});
+
+test('local shortcut editor and bridge include launch arguments and working directory',()=>{
+ const app=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
+ const preload=fs.readFileSync(path.join(__dirname,'..','electron','preload.cjs'),'utf8');
+ for(const name of ['arguments','cwd','executable','kind'])assert.match(app,new RegExp(`name="${name}"`));
+ assert.match(app,/arguments:item\.arguments/);
+ assert.match(app,/cwd:item\.cwd/);
+ assert.match(preload,/app:choose/);
+});
+
+
+test('embedded website hides visible scrollbars after load, without disabling scroll',async()=>{
+ const env=await setup();
+ await env.handlers.get('shortcut:launch')(null,{url:'https://example.org',mode:'same'});
+ env.views[0].webContents.emit('did-finish-load');
+ assert.equal(env.views[0].webContents.insertedCSS.length,1);
+ assert.match(env.views[0].webContents.insertedCSS[0].css,/scrollbar-width: none/);
+ assert.doesNotMatch(env.views[0].webContents.insertedCSS[0].css,/overflow\s*:\s*hidden/);
+});
+
+test('Chrome proxy receives hidden scrollbar switch while preserving saved args and window mode',async()=>{
+ const env=await setup();
+ const target='C:\\Program Files\\Google\\Chrome\\Application\\chrome_proxy.exe';
+ await env.handlers.get('shortcut:launch')(null,{kind:'local',url:target,arguments:'--profile-directory=Default --app-id=eppojlglocelodeimnohnlnionkobfln',windowMode:'fullscreen'});
+ const launched=env.processes.find(p=>p.exe===target);
+ assert.ok(launched);
+ assert.ok(launched.args.includes('--hide-scrollbars'));
+ assert.ok(launched.args.includes('--profile-directory=Default'));
+ assert.ok(launched.args.includes('--app-id=eppojlglocelodeimnohnlnionkobfln'));
+});
+
+test('other native Windows apps do not receive Chromium-only arguments',async()=>{
+ const env=await setup();
+ await env.handlers.get('shortcut:launch')(null,{kind:'local',url:'C:\\Apps\\player.exe',arguments:'--custom',windowMode:'normal'});
+ const launched=env.processes.find(p=>p.exe.endsWith('player.exe'));
+ assert.ok(launched);
+ assert.equal(Array.from(launched.args).join(' '),'--custom');
+});
+
+test('launcher CSS hides track without breaking scrolling',()=>{
+ const css=fs.readFileSync(path.join(__dirname,'..','style.css'),'utf8');
+ assert.match(css,/scrollbar-width: none/);
+ assert.match(css,/::-webkit-scrollbar/);
 });

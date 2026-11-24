@@ -1,0 +1,28 @@
+Real Media Launcher 0.13 verification — 20 November 2026
+
+PASS npm run check: syntax checks plus 60 automated tests.
+PASS npm run test:desktop: real Windows/Electron, synthetic data and isolated profile.
+PASS show/season/episode hierarchy, natural season and episode order, visible episode numbers, Specials and unknown-season handling.
+PASS episode route through a stub native player handler; no actual episode/player was launched.
+PASS two plausible artwork candidates displayed and selected; source identity, backdrop and season posters retained.
+PASS custom main icon upload, contain styling and independence from online reference/background.
+PASS global and per-show background opacity, inherit and disabled states; cards remain fully opaque.
+PASS saved settings survive renderer reload, JSON export and JSON import.
+PASS concurrent preference writes retain both changes.
+PASS manual series name/year/season/episode overrides survive a simulated batched rescan.
+PASS live TVmaze sample lookup and retrieval of nine season posters.
+PASS TMDB/provider failures, duplicate identities, original-language aliases and non-Latin identity tests with fixtures.
+PASS isolated unpacked Windows x64 build; new series JS assets included.
+
+Manual follow-up:
+- Verify grouping against the actual media library, particularly unnamed or unusual season folders.
+- Correct an episode through right-click > Edit series grouping; uncheck grouping to keep a video in Movies.
+- Enable automatic online artwork in Appearance, or explicitly search from the show's Artwork & background controls.
+- Verify TMDB with a valid user API key; it was not exercised live.
+- Verify actual episode playback, remote/touch controls and final installer installation.
+- Backgrounds default to 12%; global/per-show controls allow 0–100% or off.
+
+No original media, production user profile, EVS account or database schema was changed by the tests.
+No real service playback or DRM/audio capability is asserted.
+Source snapshots/scoped rollback: .drm-tools/series-baseline and v0.12_to_v0.13.patch.
+No DOCX generated: required renderer unavailable; docs/DEV_LOG.md is authoritative.

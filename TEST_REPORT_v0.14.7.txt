@@ -1,0 +1,15 @@
+24 November 2026 — v0.14.7
+
+Scope: in-app add/remove media-folder manager; independent three-second video cursor hiding.
+
+Verification:
+- npm run check: 83 tests passed. Cursor timer checks exact 3000 ms, changed versus stationary coordinates, remote hiding and stop cleanup.
+- node tests/media-folders-smoke.cjs: source list/counts, Add, Cancel/Remove, scan guard, empty-source removal, atomic index/playlist/album/Home/hidden/order cleanup, preserved unrelated data, no late metadata resurrection and restart persistence. Opening/removing used zero picker calls; Add used one. Original disk file unchanged. Dialog screenshot inspected.
+- node tests/overlay-photo-smoke.cjs: real Windows stationary cursor over a playback button hidden after 3.3 seconds while menu remained visible; movement restored it. Native playback, menu fade, remote/idle hiding, foreground/taskbar/focus, pause/mute/subtitle and photo/album/key regressions passed. Uses isolated profile and disposable media; no global cursor changes.
+- Windows x64 unpacked build: .drm-tools/verification-v0147/build. Shared cursor module, preload/IPC/assets and native arguments packaged. Both CMD entry points unchanged.
+
+Not tested: physical touch, browser-only native cursor, additional monitors/DPI/taskbar/Windows/GPU configurations, user-supplied video or final installer deployment.
+
+Data: folder removal intentionally deletes that source's launcher index/custom indexed metadata/references only; originals stay on disk and unrelated sources/preferences remain. Re-add/rescan or import a prior backup to restore indexed metadata. No schema/dependency/credential changes. Existing dirty/staged work preserved; no commit or DOCX generated.
+
+Rollback: reverse only reviewed 0.14.7 code/UI/test/doc/version changes/new module/report; preserve older work/private config/media. Restart/rebuild as appropriate. Removed source index records require reconnect/rescan or backup restore, independent of code rollback.

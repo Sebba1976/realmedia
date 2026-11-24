@@ -1,0 +1,814 @@
+--- a/app.js
++++ b/app.js
+@@ -1,8 +1,11 @@
+ 'use strict';
+ const $=id=>document.getElementById(id), escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const extGroup=n=>{const e=n.split('.').pop().toLowerCase();if(artworkPrefs.filetypeGroups?.[e])return artworkPrefs.filetypeGroups[e];return ['jpg','jpeg','png','webp','gif','bmp','tif','tiff','avif','heic','heif','ico'].includes(e)?'photos':['mp3','flac','wav','m4a','aac','ogg','opus','wma','aiff'].includes(e)?'music':['mp4','mkv','mov','avi','webm','m4v','wmv','mpeg','mpg','ts'].includes(e)?(/s\d{1,2}e\d{1,2}|season[ ._-]?\d+/i.test(n)?'series':'movies'):null};
++// Use folder season hints as well as episode filenames when classifying newly scanned videos.
++
++function fileGroup(name,relative){const group=extGroup(name);return ['movies','series'].includes(group)&&RealMediaSeries.episodeInfo({name,path:relative}).identified?'series':group}
+ const makeId=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;
+-const APP_VERSION='0.12.0';
++const APP_VERSION='0.13.0';
+ let artworkPrefs={online:false,tmdbKey:'',filetypes:{},filetypeImages:{},filetypeGroups:{}};let artworkBusy=false;
+ let appearance={theme:'midnight',colors:{}},appearanceBeforeEdit=null;
+ const THEME_PRESETS={
+@@ -17,7 +20,9 @@
+ function normalizeAppearance(v){const theme=THEME_PRESETS[v?.theme]?v.theme:'midnight';const colors={};for(const key of Object.keys(COLOR_FIELDS))if(isHexColor(v?.colors?.[key]))colors[key]=v.colors[key];return {theme,colors}}
+ function effectiveColors(v=appearance){return {...THEME_PRESETS[v.theme].colors,...v.colors}}
+ function applyAppearance(v=appearance){appearance=normalizeAppearance(v);const colors=effectiveColors();for(const [key,value] of Object.entries(colors))document.documentElement.style.setProperty('--theme-'+key,value);document.documentElement.style.colorScheme=['light','eink'].includes(appearance.theme)?'light':'dark';const meta=document.querySelector('meta[name=theme-color]');if(meta)meta.content=colors.background}
+-async function savePreferences(partial){const existing=await req(tx('prefs').get('settings'))||{id:'settings'};await put('prefs',{...existing,...partial})}
++// Merge settings atomically so background artwork cannot overwrite a simultaneous user preference change.
++
++function savePreferences(partial){return new Promise((resolve,reject)=>{const transaction=db.transaction('prefs','readwrite'),store=transaction.objectStore('prefs'),request=store.get('settings');request.onsuccess=()=>store.put({...request.result,...partial,id:'settings'});transaction.oncomplete=resolve;transaction.onerror=()=>reject(transaction.error);transaction.onabort=()=>reject(transaction.error||Error('Settings update aborted'))})}
+ function filetypeSettingsUI(){const types=Object.entries({...RealMediaArtwork.MEDIA_ICON_DEFAULTS,...artworkPrefs.filetypes}).sort(([a],[b])=>a.localeCompare(b));return `<div class="appearance-artwork"><h3>Media artwork & file-type icons</h3><label class="artwork-switch"><input id="onlineArtwork" type="checkbox" ${artworkPrefs.online?'checked':''}> Automatically search online for missing artwork (optional)</label><label>TMDB API key for movies and series<input id="tmdbArtworkKey" type="password" autocomplete="off" value="${escapeHTML(artworkPrefs.tmdbKey)}" placeholder="Your own TMDB v3 API key"></label><p class="muted">Online lookup sends title and year only, never local file paths. Exact-title matches are applied automatically; unmatched videos use a local frame. TVmaze provides TV references without a key, with attribution to TVmaze (CC BY-SA). Music artwork uses MusicBrainz / Cover Art Archive where available. Network access and provider restrictions apply. This product uses the TMDB API but is not endorsed or certified by TMDB.</p><div class="filetype-editor" id="filetypeEditor">${types.map(([ext,glyph])=>`<label>.${ext}<input data-ext="${ext}" maxlength="4" class="filetype-glyph" value="${escapeHTML(artworkPrefs.filetypes[ext]||glyph)}" aria-label="Icon for .${ext}"></label>`).join('')}</div><label>Custom image for a file type<select id="filetypeImageExt">${types.map(([ext])=>`<option value="${ext}">.${ext}</option>`).join('')}</select><input id="filetypeImageFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label><div class="row"><input id="newFiletype" placeholder="Extension, e.g. ape" maxlength="12"><select id="newFiletypeGroup"><option value="music">Music</option><option value="movies">Movies</option><option value="series">Series</option></select><button type="button" class="ghost" id="addFiletype">Add file type</button></div></div>`}
+ function appearanceArtworkRead(){const custom={};document.querySelectorAll('#filetypeEditor input[data-ext]').forEach(el=>{const val=el.value.trim();if(val&&val!==RealMediaArtwork.MEDIA_ICON_DEFAULTS[el.dataset.ext])custom[el.dataset.ext]=val.slice(0,8)});return {online:$('onlineArtwork').checked,tmdbKey:$('tmdbArtworkKey').value.trim(),filetypes:custom,filetypeImages:{...artworkPrefs.filetypeImages},filetypeGroups:{...artworkPrefs.filetypeGroups}}}
+ function showAppearance(){const values=effectiveColors();showModal('Appearance & colours',`<form id="appearanceForm" class="form"><label>Theme<select name="theme">${Object.entries(THEME_PRESETS).map(([k,v])=>`<option value="${k}" ${appearance.theme===k?'selected':''}>${v.label}</option>`).join('')}</select></label><p class="muted">Choose a theme, then adjust individual colours. Changes preview immediately and apply to all tiles unless a shortcut has its own tile colour.</p><div class="color-grid">${Object.entries(COLOR_FIELDS).map(([key,label])=>`<label>${label}<input type="color" name="${key}" value="${values[key]}" aria-label="${label}"></label>`).join('')}</div>${filetypeSettingsUI()}<div class="buttons"><button type="button" id="resetAppearance" class="ghost">Reset to theme</button><button type="button" id="cancelAppearance" class="ghost">Cancel</button><button type="submit" class="primary">Save colours</button></div></form>`);const form=$('appearanceForm');$('addFiletype').onclick=()=>{const ext=RealMediaArtwork.safeExtension($('newFiletype').value);if(!ext||!ext.match(/^[a-z0-9]{1,12}$/)){toast('Enter a valid file extension');return}const editor=$('filetypeEditor');if(editor.querySelector('[data-ext=\"'+ext+'\"]')){toast('File type already listed');return}const label=document.createElement('label');label.textContent='.'+ext;const input=document.createElement('input');input.className='filetype-glyph';input.dataset.ext=ext;input.maxLength=4;input.value='▤';label.appendChild(input);editor.appendChild(label);artworkPrefs.filetypeGroups[ext]=$('newFiletypeGroup').value;$('filetypeImageExt').appendChild(new Option('.'+ext,ext));$('newFiletype').value=''};appearanceBeforeEdit=structuredClone(appearance);const read=()=>({theme:form.elements.theme.value,colors:Object.fromEntries(Object.keys(COLOR_FIELDS).map(key=>[key,form.elements[key].value]))});form.elements.theme.onchange=()=>{const defaults=THEME_PRESETS[form.elements.theme.value].colors;for(const key of Object.keys(COLOR_FIELDS))form.elements[key].value=defaults[key];applyAppearance({theme:form.elements.theme.value,colors:{}})};form.querySelectorAll('input[type=color]').forEach(x=>x.addEventListener('input',()=>applyAppearance(read())));$('resetAppearance').onclick=()=>{const defaults=THEME_PRESETS[form.elements.theme.value].colors;for(const key of Object.keys(COLOR_FIELDS))form.elements[key].value=defaults[key];applyAppearance({theme:form.elements.theme.value,colors:{}})};$('cancelAppearance').onclick=closeAll;form.onsubmit=async e=>{e.preventDefault();applyAppearance(read());const defaults=THEME_PRESETS[appearance.theme].colors;appearance.colors=Object.fromEntries(Object.entries(appearance.colors).filter(([key,value])=>value!==defaults[key]));const nextArtwork=appearanceArtworkRead();const chosenIcon=$('filetypeImageFile').files[0];if(chosenIcon){try{nextArtwork.filetypeImages[$('filetypeImageExt').value]=await imageFromFile(chosenIcon)}catch(e){toast(e.message);return}}artworkPrefs=nextArtwork;await savePreferences({appearance,artworkPrefs});appearanceBeforeEdit=null;closeAll();render();toast('Appearance saved')};$('closeModal').onclick=closeAll;$('overlay').onclick=closeAll}
+@@ -31,26 +36,27 @@
+ 
+ // Commit discovered files in a single transaction per batch, rather than one transaction and metadata read per file.
+ 
+-function putMany(store,entries){return new Promise((resolve,reject)=>{const transaction=db.transaction(store,'readwrite');transaction.oncomplete=resolve;transaction.onerror=()=>reject(transaction.error);transaction.onabort=()=>reject(transaction.error||Error('Index update aborted'));const target=transaction.objectStore(store);for(const entry of entries){const get=target.get(entry.id);get.onsuccess=()=>{const previous=get.result,next={...entry};if(previous){const preserve=['manualArtwork','manualTitle','lookupTitle','lookupYear','frameSeconds','hidden'];if(previous.modified===entry.modified)preserve.push('metadataChecked','metadataTitle','artist','album','year','embeddedArtwork','localArtwork','onlineArtwork','onlineCheckedAt','previewCheckedAt','description','referenceTitle','referenceYear','artworkSource');for(const key of preserve){if(Object.hasOwn(previous,key))next[key]=previous[key];else delete next[key]}}target.put(next)}}})}
++function putMany(store,entries){return new Promise((resolve,reject)=>{const transaction=db.transaction(store,'readwrite');transaction.oncomplete=resolve;transaction.onerror=()=>reject(transaction.error);transaction.onabort=()=>reject(transaction.error||Error('Index update aborted'));const target=transaction.objectStore(store);for(const entry of entries){const get=target.get(entry.id);get.onsuccess=()=>{const previous=get.result,next={...entry};if(previous){const preserve=['manualArtwork','manualTitle','lookupTitle','lookupYear','frameSeconds','hidden','seriesTitle','seriesSeason','seriesEpisode','seriesYear','seriesExcluded'];if(previous.modified===entry.modified)preserve.push('metadataChecked','metadataTitle','artist','album','year','embeddedArtwork','localArtwork','onlineArtwork','onlineCheckedAt','previewCheckedAt','description','referenceTitle','referenceYear','artworkSource');for(const key of preserve){if(Object.hasOwn(previous,key))next[key]=previous[key];else delete next[key]}if(next.seriesExcluded)next.group='movies';else if(next.seriesTitle)next.group='series'}target.put(next)}}})}
+ const del=(store,key)=>req(tx(store,'readwrite').delete(key));
+-async function openDB(){db=await new Promise((res,rej)=>{const q=indexedDB.open('real-media-launcher',1);q.onupgradeneeded=()=>{const d=q.result;for(const n of ['shortcuts','files','folders','playlists','prefs'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});await reload();const p=await req(tx('prefs').get('settings'));if(Array.isArray(p?.homePins)){homePins=p.homePins}else{homePins=[...shortcuts.map(x=>'shortcut:'+x.id),...playlists.map(x=>'playlist:'+x.id)];await savePreferences({homePins})}libraryOrder=Array.isArray(p?.libraryOrder)?p.libraryOrder:[];hiddenFileIds=Array.isArray(p?.hiddenFileIds)?p.hiddenFileIds:[];sortMode=RealMediaHome.validSort(p?.sortMode);$('sortMode').value=sortMode;render();autoScan=p?.autoScan!==false;$('autoScan').checked=autoScan;applyAppearance(p?.appearance);artworkPrefs={online:!!p?.artworkPrefs?.online,tmdbKey:String(p?.artworkPrefs?.tmdbKey||''),filetypes:p?.artworkPrefs?.filetypes||{},filetypeImages:p?.artworkPrefs?.filetypeImages||{},filetypeGroups:p?.artworkPrefs?.filetypeGroups||{}};$('versionLabel').textContent='Version '+APP_VERSION;homeButtonPrefs={...homeButtonPrefs,...p?.homeButtonPrefs};void window.nativeMedia?.setHomeButton?.(homeButtonPrefs);render();void enrichOnlineRecords(files)}
++async function openDB(){db=await new Promise((res,rej)=>{const q=indexedDB.open('real-media-launcher',1);q.onupgradeneeded=()=>{const d=q.result;for(const n of ['shortcuts','files','folders','playlists','prefs'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});await reload();const p=await req(tx('prefs').get('settings'));if(Array.isArray(p?.homePins)){homePins=p.homePins}else{homePins=[...shortcuts.map(x=>'shortcut:'+x.id),...playlists.map(x=>'playlist:'+x.id)];await savePreferences({homePins})}seriesSettings=Object.assign(Object.create(null),p?.seriesSettings||{});seriesAppearance=RealMediaSeries.background({backgroundEnabled:p?.seriesAppearance?.enabled,backgroundOpacity:p?.seriesAppearance?.opacity});libraryOrder=Array.isArray(p?.libraryOrder)?p.libraryOrder:[];hiddenFileIds=Array.isArray(p?.hiddenFileIds)?p.hiddenFileIds:[];sortMode=RealMediaHome.validSort(p?.sortMode);$('sortMode').value=sortMode;render();autoScan=p?.autoScan!==false;$('autoScan').checked=autoScan;applyAppearance(p?.appearance);artworkPrefs={online:!!p?.artworkPrefs?.online,tmdbKey:String(p?.artworkPrefs?.tmdbKey||''),filetypes:p?.artworkPrefs?.filetypes||{},filetypeImages:p?.artworkPrefs?.filetypeImages||{},filetypeGroups:p?.artworkPrefs?.filetypeGroups||{}};$('versionLabel').textContent='Version '+APP_VERSION;homeButtonPrefs={...homeButtonPrefs,...p?.homeButtonPrefs};void window.nativeMedia?.setHomeButton?.(homeButtonPrefs);render();void enrichOnlineRecords(files)}
+ async function reload(){[shortcuts,files,playlists,folders]=await Promise.all(['shortcuts','files','playlists','folders'].map(getAll));render()}
+ function toast(s){$('toast').textContent=s;$('toast').style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').style.display='none',3400)}
+ function setStatus(s){$('syncStatus').textContent=s}
+ function closeAll(){hideContextMenu();if(appearanceBeforeEdit){applyAppearance(appearanceBeforeEdit);appearanceBeforeEdit=null}$('drawer').hidden=true;$('modal').hidden=true;$('overlay').hidden=true}
+ function showDrawer(){closeAll();$('drawer').hidden=false;$('overlay').hidden=false}
+ function showModal(title,body){closeAll();$('closeModal').onclick=closeAll;$('overlay').onclick=closeAll;$('modalTitle').textContent=title;$('modalBody').innerHTML=body;$('modal').hidden=false;$('overlay').hidden=false}
+-function ico(item){const fallback=RealMediaArtwork.fallbackFor(item,artworkPrefs.filetypes);const generic=item.type==='file'?artworkPrefs.filetypeImages?.[RealMediaArtwork.safeExtension(item.name||item.path)]:null;const url=item.manualArtwork||item.embeddedArtwork||item.onlineArtwork||item.localArtwork||item.logo||generic;const glyph=escapeHTML(fallback);return url?`<img class="${item.manualArtwork||generic||item.group==='photos'?'fit-artwork':''}" alt="" src="${escapeHTML(url)}" referrerpolicy="no-referrer" loading="lazy" data-local="${escapeHTML(item.onlineArtwork?item.localArtwork||'':'')}" onerror="if(this.dataset.local){this.src=this.dataset.local;this.dataset.local=''}else{this.replaceWith(Object.assign(document.createElement('span'),{className:'glyph',textContent:this.dataset.fallback}))}" data-fallback="${glyph}">`:`<span class="glyph">${glyph}</span>`}
+-function displayName(item){return item.manualTitle||item.metadataTitle||item.name}
++function ico(item){const fallback=['series-show','series-season'].includes(item.type)?'▣':RealMediaArtwork.fallbackFor(item,artworkPrefs.filetypes);const generic=item.type==='file'?artworkPrefs.filetypeImages?.[RealMediaArtwork.safeExtension(item.name||item.path)]:null;const url=item.manualArtwork||item.embeddedArtwork||item.onlineArtwork||item.localArtwork||item.logo||generic;const glyph=escapeHTML(fallback);return url?`<img class="${item.manualArtwork||generic||item.group==='photos'?'fit-artwork':''}" alt="" src="${escapeHTML(url)}" referrerpolicy="no-referrer" loading="lazy" data-local="${escapeHTML(item.onlineArtwork?item.localArtwork||'':'')}" onerror="if(this.dataset.local){this.src=this.dataset.local;this.dataset.local=''}else{this.replaceWith(Object.assign(document.createElement('span'),{className:'glyph',textContent:this.dataset.fallback}))}" data-fallback="${glyph}">`:`<span class="glyph">${glyph}</span>`}
++function displayName(item){return item.seriesDisplayTitle||item.manualTitle||item.metadataTitle||item.name}
+ const homeKey=(kind,id)=>kind+':'+id;
+ const isPinned=(kind,id)=>homePins.includes(homeKey(kind,id));
+ async function setHomePinned(kind,id,pinned){const key=homeKey(kind,id);homePins=RealMediaHome.setPinned(homePins,key,pinned);await savePreferences({homePins});render();toast(pinned?'Added to Home':'Removed from Home')}
+ async function setSortMode(mode){sortMode=RealMediaHome.validSort(mode);$('sortMode').value=sortMode;await savePreferences({sortMode});render()}
+ function listItems(){
+  const q=$('search').value.trim().toLowerCase();
++ if(tab==='series')return seriesItems(q);
+  const enriched=[...shortcuts.map(x=>({...x,type:'shortcut'})),...playlists.map(x=>({...x,type:'playlist'}))];
+  const all=[...enriched,...files.map(x=>({...x,type:'file'}))];
+- let items=tab==='home'?RealMediaHome.homeItems(all,homePins):tab==='playlists'?all.filter(x=>x.type==='playlist'):tab==='hidden'?(hiddenSection==='files'?all.filter(x=>x.type==='file'&&isMediaHidden(x)):enriched.filter(x=>!isPinned(x.type,x.id))):tab==='library'?all.filter(x=>x.type==='file'):all.filter(x=>x.type==='file'&&x.group===tab);
++ let items=tab==='home'?RealMediaHome.homeItems(all,homePins):tab==='playlists'?all.filter(x=>x.type==='playlist'):tab==='hidden'?(hiddenSection==='files'?all.filter(x=>x.type==='file'&&isMediaHidden(x)):enriched.filter(x=>!isPinned(x.type,x.id))):tab==='library'?all.filter(x=>x.type==='file'):all.filter(x=>x.type==='file'&&x.group===tab&&(tab!=='movies'||x.seriesExcluded||!RealMediaSeries.episodeInfo(x).identified));
+  if(tab!=='hidden')items=items.filter(x=>x.type!=='file'||(!isMediaHidden(x)||((tab!=='home')&&includeHiddenSearch&&q)));
+  if(sortMode==='manual'&&tab!=='home')items=RealMediaHome.orderLibrary(items,libraryOrder);
+  else if(sortMode!=='manual')items=RealMediaHome.sortItems(items,sortMode);
+@@ -71,8 +77,9 @@
+  $('sortMode').value=sortMode;
+  $('hiddenSections').hidden=tab!=='hidden';
+  document.querySelectorAll('[data-hidden-section]').forEach(button=>button.classList.toggle('active',button.dataset.hiddenSection===hiddenSection));
++ renderSeriesNavigation();
+  const items=listItems();
+- $('tiles').innerHTML=items.map(x=>`<article class="tile" draggable="false" ${isHexColor(x.tileColor)?`style="--tile-override:${x.tileColor}"`:''} tabindex="0" data-id="${escapeHTML(x.id)}" data-kind="${escapeHTML(x.type||'file')}" aria-label="${escapeHTML(displayName(x))}"><div class="art">${ico(x)}</div><h3 title="${escapeHTML(displayName(x))}">${escapeHTML(displayName(x))}</h3><p>${escapeHTML(x.type==='shortcut'?(x.kind==='local'?'Windows application':'Website / App'):x.type==='playlist'?`${(x.items||[]).length} items`:(x.group||'file')+' · '+(x.path||''))}</p></article>`).join('');
++ $('tiles').innerHTML=items.map(x=>`<article class="tile" draggable="false" ${isHexColor(x.tileColor)?`style="--tile-override:${x.tileColor}"`:''} tabindex="0" data-id="${escapeHTML(x.id)}" data-kind="${escapeHTML(x.type||'file')}" aria-label="${escapeHTML(displayName(x))}"><div class="art">${ico(x)}</div><h3 title="${escapeHTML(displayName(x))}">${escapeHTML(displayName(x))}</h3><p>${escapeHTML(seriesCardSubtitle(x)??(x.type==='shortcut'?(x.kind==='local'?'Windows application':'Website / App'):x.type==='playlist'?`${(x.items||[]).length} items`:(x.group||'file')+' · '+(x.path||'')))}</p></article>`).join('');
+  $('empty').hidden=items.length>0;$('empty').textContent=tab==='home'?'No pinned items.':'No matching items.';
+ }
+ function hideContextMenu(){const menu=$('contextMenu');if(menu)menu.hidden=true}
+@@ -84,9 +91,11 @@
+  menu.hidden=false;const rect=menu.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(x,window.innerWidth-rect.width-8))+'px';menu.style.top=Math.max(8,Math.min(y,window.innerHeight-rect.height-8))+'px';menu.focus?.();
+ }
+ function itemActions(id,kind,x=0,y=0){
++ if(kind==='series-show'||kind==='series-season'){seriesActions(id,kind,x,y);return}
+  const item=kind==='shortcut'?shortcuts.find(v=>v.id===id):kind==='playlist'?playlists.find(v=>v.id===id):files.find(v=>v.id===id);if(!item)return;
+  const entries=[{label:isPinned(kind,id)?'Remove from Home':'Add to Home',action:()=>setHomePinned(kind,id,!isPinned(kind,id))}];
+  if(kind==='file')entries.push({label:isMediaHidden(item)?'Restore to library':'Hide from library',action:()=>setMediaHidden(item,!isMediaHidden(item))},{separator:true},{label:'Choose thumbnail…',action:()=>chooseThumbnail(item)},{label:'Clear custom thumbnail',action:()=>clearThumbnail(item)},{label:'Media details',action:()=>mediaDetails(item)},{label:'Edit display title…',action:()=>editMediaTitle(item)},{label:'Find artwork online…',action:()=>referenceEditor(item)});
++ if(kind==='file'&&['movies','series'].includes(item.group))entries.push({label:'Edit series grouping…',action:()=>seriesGroupingEditor(item)});
+  if(kind==='file'&&['movies','series'].includes(item.group))entries.push({label:'Choose video frame…',action:()=>videoFrameEditor(item)});
+  if(kind!=='file')entries.push({label:'Edit '+kind,action:()=>kind==='shortcut'?shortcutEditor(item):playlistEditor(item)},
+  {label:'Delete '+kind,action:async()=>{if(!confirm('Delete this '+kind+'?'))return;await del(kind==='shortcut'?'shortcuts':'playlists',id);homePins=RealMediaHome.setPinned(homePins,homeKey(kind,id),false);await savePreferences({homePins});await reload()}});
+@@ -97,11 +106,11 @@
+ async function clearThumbnail(item){const next={...item};delete next.manualArtwork;await put('files',next);await reload()}
+ function editMediaTitle(item){showModal('Edit display title',`<form class="form" id="titleForm"><label>Title<input name="title" value="${escapeHTML(displayName(item))}" required></label><div class="buttons"><button type="button" id="resetTitle" class="ghost">Use embedded title</button><button type="submit" class="primary">Save</button></div></form>`);$('resetTitle').onclick=async()=>{const next={...item};delete next.manualTitle;await put('files',next);closeAll();await reload()};$('titleForm').onsubmit=async e=>{e.preventDefault();await put('files',{...item,manualTitle:e.target.elements.title.value.trim()});closeAll();await reload()}}
+ async function extractFileMetadata(item,folder){try{let info=null;if(folder.nativePath&&window.nativeMedia?.readMetadata){info=await window.nativeMedia.readMetadata(folder.nativePath,item.path)}else if(folder.handle&&window.MediaMetadataBrowser?.parseBlob){let h=folder.handle;for(const segment of item.path.split('/').slice(0,-1))h=await h.getDirectoryHandle(segment);const file=await(await h.getFileHandle(item.path.split('/').at(-1))).getFile();info=await window.MediaMetadataBrowser.parseBlob(file)}if(!info)return item;const next={...item};if(info.title)next.metadataTitle=String(info.title).slice(0,300);if(info.artist)next.artist=String(info.artist).slice(0,200);if(info.album)next.album=String(info.album).slice(0,200);if(info.year)next.year=Number(info.year);if(info.artwork)next.embeddedArtwork=info.artwork;return next}catch{return item}}
+-async function lookupOne(item,forced=false){if(item.manualArtwork||item.embeddedArtwork)return;if(!window.nativeMedia?.lookupArtwork){if(forced)toast('Online artwork lookup requires the desktop edition');return}if(!forced&&!artworkPrefs.online)return;try{const title=item.metadataTitle||RealMediaArtwork.guessTitle(item.name);const result=await window.nativeMedia.lookupArtwork({title:item.lookupTitle||title,artist:item.artist||'',album:item.album||'',year:item.lookupYear||item.year||RealMediaArtwork.yearFromText(item.name),group:item.group,tmdbKey:artworkPrefs.tmdbKey});if(result?.artwork&&result.confident){const previous=await req(tx('files').get(item.id));if(previous&&!previous.manualArtwork&&!previous.embeddedArtwork&&previous.modified===item.modified){const next={...previous,onlineArtwork:result.artwork,artworkSource:result.source,referenceTitle:result.title,referenceYear:result.year||null,description:result.description||'',onlineCheckedAt:Date.now()};await put('files',next);if(forced){await reload();toast('Artwork matched: '+result.title)}}}else if(forced)toast(result?.reason||'No confident artwork match found')}catch(e){if(forced)toast('Artwork lookup: '+e.message)}}
++async function lookupOne(item,forced=false){if(item.manualArtwork||item.embeddedArtwork)return;if(!window.nativeMedia?.lookupArtwork){if(forced)toast('Online artwork lookup requires the desktop edition');return}if(!forced&&!artworkPrefs.online)return;try{const title=item.metadataTitle||RealMediaArtwork.guessTitle(item.name);const result=await window.nativeMedia.lookupArtwork({title:item.lookupTitle||title,artist:item.artist||'',album:item.album||'',year:item.lookupYear||item.year||RealMediaArtwork.yearFromText(item.name),group:item.group,tmdbKey:artworkPrefs.tmdbKey});if(result?.artwork&&result.confident){const previous=await req(tx('files').get(item.id));if(previous&&!previous.manualArtwork&&!previous.embeddedArtwork&&previous.modified===item.modified){const next={...previous,onlineArtwork:result.artwork,artworkSource:result.source,referenceTitle:result.title,referenceYear:result.year||null,description:result.description||'',onlineCheckedAt:Date.now()};await put('files',next);if(forced){await reload();toast('Artwork matched: '+result.title)}}}else if(forced&&result?.candidates?.length)chooseArtworkCandidates(result.candidates,async candidate=>{const fresh=await req(tx('files').get(item.id));if(fresh)await put('files',{...fresh,onlineArtwork:candidate.poster,artworkSource:candidate.source,referenceTitle:candidate.title,referenceYear:candidate.year,description:candidate.description||'',onlineCheckedAt:Date.now()})});else if(forced)toast(result?.reason||'No confident artwork match found')}catch(e){if(forced)toast('Artwork lookup: '+e.message)}}
+ 
+ // Discovery preserves custom choices; metadata and artwork are processed after the index is visible.
+ 
+-async function enrichIndexed(item,folder,previous){let next={...previous,...item,hidden:!!(previous?.hidden||hiddenFileIds.includes(item.id))};if(previous?.modified===item.modified&&previous?.metadataChecked)return next;if(previous?.modified!==item.modified){delete next.localArtwork;delete next.embeddedArtwork;delete next.onlineArtwork;delete next.previewCheckedAt;delete next.onlineCheckedAt}next.metadataChecked=false;if(!window.nativeMedia){next=await extractFileMetadata(next,folder);next.metadataChecked=true}return next}
++async function enrichIndexed(item,folder,previous){let next={...previous,...item,hidden:!!(previous?.hidden||hiddenFileIds.includes(item.id))};if(previous?.seriesExcluded)next.group='movies';else if(previous?.seriesTitle)next.group='series';if(previous?.modified===item.modified&&previous?.metadataChecked)return next;if(previous?.modified!==item.modified){delete next.localArtwork;delete next.embeddedArtwork;delete next.onlineArtwork;delete next.previewCheckedAt;delete next.onlineCheckedAt}next.metadataChecked=false;if(!window.nativeMedia){next=await extractFileMetadata(next,folder);next.metadataChecked=true}return next}
+ const artworkQueue=new Map();
+ async function enrichOnlineRecords(records,force=false){
+  for(const item of records)artworkQueue.set(item.id,{force});
+@@ -119,13 +128,13 @@
+     const fresh=await req(tx('files').get(id));if(!fresh||fresh.modified!==originalModified)continue;
+     item={...fresh,previewCheckedAt:Date.now(),...(preview?.artwork?{localArtwork:preview.artwork,frameSeconds:preview.seconds}:{})};await put('files',item);
+    }
+-   if(artworkPrefs.online&&!item.manualArtwork&&!item.embeddedArtwork&&!item.onlineArtwork&&['movies','series','music'].includes(item.group)&&(options.force||!item.onlineCheckedAt||Date.now()-item.onlineCheckedAt>604800000)){
++   if(artworkPrefs.online&&!item.manualArtwork&&!item.embeddedArtwork&&!item.onlineArtwork&&['movies','music'].includes(item.group)&&(options.force||!item.onlineCheckedAt||Date.now()-item.onlineCheckedAt>604800000)){
+     await lookupOne(item,false);const fresh=await req(tx('files').get(id));if(fresh&&fresh.modified===originalModified)await put('files',{...fresh,onlineCheckedAt:Date.now()});
+    }
+    const updated=await req(tx('files').get(id));if(updated){const index=files.findIndex(f=>f.id===id);if(index!==-1)files[index]=updated;const card=document.querySelector('.tile[data-kind="file"][data-id="'+CSS.escape(id)+'"]');if(card){card.querySelector('.art').innerHTML=ico({...updated,type:'file'});card.querySelector('h3').textContent=displayName(updated)}}
+    await new Promise(resolve=>setTimeout(resolve,0));
+   }
+- }finally{artworkBusy=false;if(!scanning)setStatus('Artwork processing complete')}
++ }finally{artworkBusy=false;if(!scanning)setStatus('Artwork processing complete');if(tab==='series')render()}
+ }
+ function backgroundActions(x,y){
+  const modes=[['manual','Manual order'],['alphabetical','Alphabetical (A–Z)'],['numerical','Numerical (1, 2, 10)'],['date-new','Date — newest first'],['date-old','Date — oldest first']];
+@@ -141,7 +150,7 @@
+  function startDrag(){if(!drag)return;drag.active=true;drag.tile.classList.add('drag-ready');drag.ghost=drag.tile.cloneNode(true);drag.ghost.classList.add('drag-ghost');drag.ghost.style.width=drag.tile.getBoundingClientRect().width+'px';drag.ghost.setAttribute('aria-hidden','true');document.body.appendChild(drag.ghost);positionGhost(drag.x,drag.y)}
+  function positionGhost(x,y){if(!drag?.ghost)return;drag.ghost.style.left=(x-drag.ghost.offsetWidth/2)+'px';drag.ghost.style.top=(y-25)+'px'}
+  tiles.addEventListener('pointerdown',e=>{
+-  if(!['home','library','movies','series','music','photos','hidden'].includes(tab)||e.button!==0)return;
++  if(!['home','library','movies','music','photos','hidden'].includes(tab)||e.button!==0)return;
+   const tile=e.target.closest('.tile');if(!tile||!tiles.contains(tile))return;
+   cancel();drag={tile,pointerId:e.pointerId,x:e.clientX,y:e.clientY,active:false,kind:e.pointerType};
+ 
+@@ -244,7 +253,7 @@
+ async function* walk(handle,prefix=''){const entries=[];for await(const [name,h] of handle.entries())entries.push([name,h]);entries.sort((a,b)=>a[0].localeCompare(b[0]));for(const [name,h] of entries){const path=prefix?prefix+'/'+name:name;if(h.kind==='directory')yield* walk(h,path);else if(extGroup(name))yield {handle:h,path}}}
+ const idleEnough=()=>Date.now()-activityAt>12000;
+ async function syncFolder(folder,full=false,background=false){if(folder.nativePath&&window.nativeMedia){return syncNativeFolder(folder,full,background)}if(scanning)return;scanning=true;abortScan=false;const start=Date.now();const syncStamp=folder.lastSync||0;const checkpoint=full?folder.checkpoint:null;let matched=0,seen=0,finished=true;try{if(!folder.handle){toast('Folder permission is not included in imported backups. Re-add the folder.');return}let perm=await folder.handle.queryPermission?.({mode:'read'});if(perm!=='granted'){if(background){setStatus('Folder permission needed');return}perm=await folder.handle.requestPermission?.({mode:'read'});if(perm!=='granted')throw Error('Permission not granted')}
+-setStatus('Indexing '+folder.name+'…');for await(const entry of walk(folder.handle)){if(abortScan||(background&&!idleEnough())){finished=false;break}if(checkpoint&&entry.path<=checkpoint)continue;seen++;if(seen%40===0){folder.checkpoint=entry.path;await put('folders',folder);await new Promise(r=>setTimeout(r,30))}const f=await entry.handle.getFile();if(full||f.lastModified>syncStamp){const id=folder.id+':'+entry.path;const previous=await req(tx('files').get(id));const updated=await enrichIndexed({id,folderId:folder.id,name:f.name,path:entry.path,group:extGroup(f.name),modified:f.lastModified,size:f.size},folder,previous);await put('files',updated);matched++}folder.checkpoint=entry.path}
++setStatus('Indexing '+folder.name+'…');for await(const entry of walk(folder.handle)){if(abortScan||(background&&!idleEnough())){finished=false;break}if(checkpoint&&entry.path<=checkpoint)continue;seen++;if(seen%40===0){folder.checkpoint=entry.path;await put('folders',folder);await new Promise(r=>setTimeout(r,30))}const f=await entry.handle.getFile();if(full||f.lastModified>syncStamp){const id=folder.id+':'+entry.path;const previous=await req(tx('files').get(id));const updated=await enrichIndexed({id,folderId:folder.id,name:f.name,path:entry.path,group:fileGroup(f.name,f.path),modified:f.lastModified,size:f.size},folder,previous);await put('files',updated);matched++}folder.checkpoint=entry.path}
+ if(finished){folder.lastSync=start;folder.checkpoint=null;await put('folders',folder);setStatus('Last sync '+new Date().toLocaleTimeString());toast(`Indexed ${matched} new or changed files in ${folder.name}`)}else{await put('folders',folder);setStatus('Paused · resume when idle');toast('Index paused. Progress saved for idle resumption.')}
+ await reload()}catch(err){setStatus('Index error');toast('Folder scan: '+err.message)}finally{scanning=false}}
+ async function syncNativeFolder(folder,full=false,background=false){
+@@ -253,7 +262,7 @@
+  try{
+   const result=await window.nativeMedia.scanFolder({id:folder.id,path:folder.nativePath,full:folder.checkpoint?!!folder.scanFull:full,background,lastSync:folder.lastSync||0,extraExtensions:Object.keys(artworkPrefs.filetypeGroups)});
+   const previousFiles=new Map((await getAll('files')).filter(f=>f.folderId===folder.id).map(f=>[f.id,f]));
+-  const newlyIndexed=[];for(const f of result.items){const id=folder.id+':'+f.path;const updated=await enrichIndexed({id,folderId:folder.id,name:f.name,path:f.path,group:extGroup(f.name),modified:f.modified,size:f.size},folder,previousFiles.get(id));newlyIndexed.push(updated)}
++  const newlyIndexed=[];for(const f of result.items){const id=folder.id+':'+f.path;const updated=await enrichIndexed({id,folderId:folder.id,name:f.name,path:f.path,group:fileGroup(f.name,f.path),modified:f.modified,size:f.size},folder,previousFiles.get(id));newlyIndexed.push(updated)}
+   for(let offset=0;offset<newlyIndexed.length;offset+=250){await putMany('files',newlyIndexed.slice(offset,offset+250));setStatus(`Indexing ${folder.name}: ${Math.min(offset+250,newlyIndexed.length)}/${newlyIndexed.length}`)}
+   if(result.complete){
+    if(result.scanFull){const present=new Set(result.allPaths.map(x=>folder.id+':'+x));for(const old of await getAll('files'))if(old.folderId===folder.id&&!present.has(old.id))await del('files',old.id)}
+@@ -267,13 +276,14 @@
+ async function syncAll(full=false,background=false){if(scanning)return;if(!folders.length){if(!background)toast('Add a media folder first.');return}for(const folder of folders){if(background&&!idleEnough())break;await syncFolder(folder,full||!!folder.checkpoint,background)} }
+ function playlistEditor(item){const choices=files.map(f=>`<label><input type="checkbox" value="${escapeHTML(f.id)}" ${(item?.items||[]).includes(f.id)?'checked':''}>${escapeHTML(f.name)}</label>`).join('');showModal(item?'Edit playlist':'Create playlist',`<form class="form" id="playlistForm"><label>Playlist name<input name="name" required value="${escapeHTML(item?.name||'')}"></label><div class="playlistFiles">${choices||'<p class="muted">Index some media first.</p>'}</div><div class="buttons">${item?'<button type="button" id="deleteItem" class="ghost">Delete</button>':''}<button type="submit" class="primary">Save playlist</button></div></form>`);if(item)$('deleteItem').onclick=async()=>{if(confirm('Delete playlist?')){await del('playlists',item.id);homePins=RealMediaHome.setPinned(homePins,homeKey('playlist',item.id),false);await savePreferences({homePins});closeAll();await reload()}};$('playlistForm').onsubmit=async e=>{e.preventDefault();const form=e.currentTarget;const items=[...form.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value);await put('playlists',{id:item?.id||makeId(),createdAt:item?.createdAt||Date.now(),name:form.elements.name.value.trim(),items});closeAll();await reload()}}
+ async function openFile(f){const folder=folders.find(x=>x.id===f.folderId);if(folder?.nativePath&&window.nativeMedia){try{await window.nativeMedia.openMedia(folder.nativePath,f.path);return}catch(e){toast('Cannot open media: '+e.message);return}}if(!folder?.handle){toast('Source folder unavailable. Re-add folder.');return}try{let h=folder.handle;for(const segment of f.path.split('/').slice(0,-1))h=await h.getDirectoryHandle(segment);const file=await(await h.getFileHandle(f.path.split('/').at(-1))).getFile();const url=URL.createObjectURL(file);showModal(f.name,`<video id="player" controls autoplay style="width:100%;max-height:60vh" src="${url}"></video><p class="muted">Playback requires a codec supported by this browser. Original file is not modified.</p>`);$('player').onerror=()=>toast('Codec not supported by this browser.');$('closeModal').onclick=()=>{URL.revokeObjectURL(url);closeAll()}}catch(err){toast('Cannot open file: '+err.message)}}
+-async function activateCard(id,kind,editing){if(kind==='shortcut'){const item=shortcuts.find(x=>x.id===id);if(!item)return;if(editing){shortcutEditor(item);return}if(window.nativeMedia){try{await window.nativeMedia.launch({url:item.url,kind:item.kind,executable:item.executable,arguments:item.arguments,cwd:item.cwd,windowMode:item.windowMode||'normal',mode:item.mode||'same',appId:item.appId,homeButton:item.homeButton});return}catch(e){toast('Launch failed: '+e.message);return}}if((item.mode||'same')==='same')location.href=item.url;else{if(item.mode==='fullscreen')toast('External full-screen requires the Windows desktop edition.');else{const w=window.open(item.url,'_blank');if(!w)toast('Popup blocked: enable popups or choose current window')}}}else if(kind==='playlist'){const p=playlists.find(x=>x.id===id);if(editing){playlistEditor(p);return}const selected=files.filter(x=>p.items.includes(x.id));showModal(p.name,`<div class="form">${selected.map(f=>`<button class="ghost playItem" data-id="${escapeHTML(f.id)}">▶ ${escapeHTML(f.name)}</button>`).join('')||'<p>No indexed files in playlist.</p>'}</div>`);document.querySelectorAll('.playItem').forEach(btn=>btn.onclick=()=>openFile(files.find(f=>f.id===btn.dataset.id)))}else{const f=files.find(x=>x.id===id);if(f)openFile(f)}}
++async function activateCard(id,kind,editing){if(kind==='series-show'){navigateSeries(id);return}if(kind==='series-season'){navigateSeries(seriesLocation.showId,id);return}if(kind==='shortcut'){const item=shortcuts.find(x=>x.id===id);if(!item)return;if(editing){shortcutEditor(item);return}if(window.nativeMedia){try{await window.nativeMedia.launch({url:item.url,kind:item.kind,executable:item.executable,arguments:item.arguments,cwd:item.cwd,windowMode:item.windowMode||'normal',mode:item.mode||'same',appId:item.appId,homeButton:item.homeButton});return}catch(e){toast('Launch failed: '+e.message);return}}if((item.mode||'same')==='same')location.href=item.url;else{if(item.mode==='fullscreen')toast('External full-screen requires the Windows desktop edition.');else{const w=window.open(item.url,'_blank');if(!w)toast('Popup blocked: enable popups or choose current window')}}}else if(kind==='playlist'){const p=playlists.find(x=>x.id===id);if(editing){playlistEditor(p);return}const selected=files.filter(x=>p.items.includes(x.id));showModal(p.name,`<div class="form">${selected.map(f=>`<button class="ghost playItem" data-id="${escapeHTML(f.id)}">▶ ${escapeHTML(f.name)}</button>`).join('')||'<p>No indexed files in playlist.</p>'}</div>`);document.querySelectorAll('.playItem').forEach(btn=>btn.onclick=()=>openFile(files.find(f=>f.id===btn.dataset.id)))}else{const f=files.find(x=>x.id===id);if(f)openFile(f)}}
+ function help(){
+  const sections=[
+  ['Hidden items','Hidden files lists media hidden from the library. Hidden Shortcuts lists shortcuts and playlists removed from Home; right-click and choose Add to Home. Right-click a file in the library and choose Hide from library. Hidden files remain indexed through re-scans and appear in the Hidden items tab. Enable Include hidden during search to find them elsewhere. Right-click a hidden file to restore it.'],
+  ['Home Screen','Use the + button to add shortcuts. To change ordering, right-click an empty area of Home. Choose Manual order, Alphabetical, Numerical, Newest or Oldest. Folder scans add files to the library, not Home.'],
+  ['Rearrange tiles','On Home, click and hold or touch and hold a tile for about 320 milliseconds, then move it over another tile and release. The new layout is saved automatically and switches sorting to Manual.'],
+  ['Home return button','Menu → Home return button sets the screen edge and height. Edit a shortcut to customise or disable it for that app. Hover the edge tab to reveal Home; it returns to your previous launcher view.'],
++ ['Series browsing','Open Series, select a show, then Series 1, Series 2 or Specials to see episodes in order. Use the buttons above the cards to go back. Artwork & background lets you choose an online match, upload a main show icon, or adjust/disable the background. Series display settings controls global defaults. Right-click a file to correct its series grouping.'],
+  ['Store applications','Choose Installed Store app in the shortcut editor and select the registered app, rather than a versioned WindowsApps EXE path.'],
+  ['Video and image thumbnails','Photos appear in Photos and All files. Right-click a video → Choose video frame to preview a timestamp in seconds and save it. Manually selected images fit without cropping.'],
+  ['Tile actions','Right-click a tile to add or remove it from Home, edit its shortcut or playlist, or delete it. Right-click a media file in the library to pin or unpin it. On touchscreens, use a two-finger tap or keyboard context-menu key where supported.'],
+@@ -287,8 +297,8 @@
+  showModal('Help',`<div class="help"><label for="helpSearch">Search Help</label><input id="helpSearch" type="search" placeholder="Search help topics…" autocomplete="off"><div id="helpResults"></div></div>`);
+  const input=$('helpSearch'),results=$('helpResults');const draw=()=>{const q=input.value.trim().toLowerCase();const matches=sections.filter(([name,body])=>(name+' '+body).toLowerCase().includes(q));results.replaceChildren();for(const [name,body] of matches){const article=document.createElement('section');article.className='help-topic';const h=document.createElement('h3');h.textContent=name;const para=document.createElement('p');para.textContent=body;article.append(h,para);results.append(article)}if(!matches.length)results.textContent='No matching help topics.'};input.addEventListener('input',draw);draw();input.focus();
+ }
+-async function exportJSON(){const out={format:'real-media-launcher-v1',created:new Date().toISOString(),shortcuts,playlists,files,folders:folders.map(({handle,...r})=>r),prefs:{autoScan,appearance,artworkPrefs:{...artworkPrefs,tmdbKey:''},homePins,libraryOrder,hiddenFileIds,sortMode,homeButtonPrefs}};const blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='real-media-launcher-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+-async function importJSON(file){try{const data=JSON.parse(await file.text());if(data.format!=='real-media-launcher-v1')throw Error('Unknown backup format');if(!confirm('Merge imported entries into this device?'))return;for(const [store,items] of [['shortcuts',data.shortcuts],['playlists',data.playlists],['files',data.files],['folders',data.folders]])for(const item of items||[])await put(store,item);if(data.prefs?.appearance){applyAppearance(data.prefs.appearance);await savePreferences({appearance})}if(Array.isArray(data.prefs?.homePins)){homePins=data.prefs.homePins;await savePreferences({homePins})}if(data.prefs?.artworkPrefs){artworkPrefs={online:!!data.prefs.artworkPrefs.online,tmdbKey:String(data.prefs.artworkPrefs.tmdbKey||''),filetypes:data.prefs.artworkPrefs.filetypes||{},filetypeImages:data.prefs.artworkPrefs.filetypeImages||{},filetypeGroups:data.prefs.artworkPrefs.filetypeGroups||{}};await savePreferences({artworkPrefs})}if(Array.isArray(data.prefs?.hiddenFileIds)){hiddenFileIds=Array.from(new Set([...hiddenFileIds,...data.prefs.hiddenFileIds]));await savePreferences({hiddenFileIds})}if(Array.isArray(data.prefs?.libraryOrder)){libraryOrder=data.prefs.libraryOrder;await savePreferences({libraryOrder})}if(data.prefs?.homeButtonPrefs){homeButtonPrefs={...homeButtonPrefs,...data.prefs.homeButtonPrefs};await savePreferences({homeButtonPrefs});await window.nativeMedia?.setHomeButton?.(homeButtonPrefs)}if(data.prefs?.sortMode){sortMode=RealMediaHome.validSort(data.prefs.sortMode);await savePreferences({sortMode})}await reload();toast('Imported. Re-add folders to grant file permissions.')}catch(err){toast('Import failed: '+err.message)}}
++async function exportJSON(){const out={format:'real-media-launcher-v1',created:new Date().toISOString(),shortcuts,playlists,files,folders:folders.map(({handle,...r})=>r),prefs:{autoScan,appearance,artworkPrefs:{...artworkPrefs,tmdbKey:''},homePins,libraryOrder,hiddenFileIds,sortMode,homeButtonPrefs,seriesSettings,seriesAppearance}};const blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='real-media-launcher-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
++async function importJSON(file){try{const data=JSON.parse(await file.text());if(data.format!=='real-media-launcher-v1')throw Error('Unknown backup format');if(!confirm('Merge imported entries into this device?'))return;for(const [store,items] of [['shortcuts',data.shortcuts],['playlists',data.playlists],['files',data.files],['folders',data.folders]])for(const item of items||[])await put(store,item);if(data.prefs?.appearance){applyAppearance(data.prefs.appearance);await savePreferences({appearance})}if(Array.isArray(data.prefs?.homePins)){homePins=data.prefs.homePins;await savePreferences({homePins})}if(data.prefs?.artworkPrefs){artworkPrefs={online:!!data.prefs.artworkPrefs.online,tmdbKey:String(data.prefs.artworkPrefs.tmdbKey||''),filetypes:data.prefs.artworkPrefs.filetypes||{},filetypeImages:data.prefs.artworkPrefs.filetypeImages||{},filetypeGroups:data.prefs.artworkPrefs.filetypeGroups||{}};await savePreferences({artworkPrefs})}if(Array.isArray(data.prefs?.hiddenFileIds)){hiddenFileIds=Array.from(new Set([...hiddenFileIds,...data.prefs.hiddenFileIds]));await savePreferences({hiddenFileIds})}if(Array.isArray(data.prefs?.libraryOrder)){libraryOrder=data.prefs.libraryOrder;await savePreferences({libraryOrder})}if(data.prefs?.seriesSettings&&typeof data.prefs.seriesSettings==='object'){seriesSettings=Object.assign(Object.create(null),seriesSettings,data.prefs.seriesSettings);await savePreferences({seriesSettings})}if(data.prefs?.seriesAppearance){seriesAppearance=RealMediaSeries.background({backgroundEnabled:data.prefs.seriesAppearance.enabled,backgroundOpacity:data.prefs.seriesAppearance.opacity});await savePreferences({seriesAppearance})}if(data.prefs?.homeButtonPrefs){homeButtonPrefs={...homeButtonPrefs,...data.prefs.homeButtonPrefs};await savePreferences({homeButtonPrefs});await window.nativeMedia?.setHomeButton?.(homeButtonPrefs)}if(data.prefs?.sortMode){sortMode=RealMediaHome.validSort(data.prefs.sortMode);await savePreferences({sortMode})}await reload();toast('Imported. Re-add folders to grant file permissions.')}catch(err){toast('Import failed: '+err.message)}}
+ function handleAction(action){closeAll();switch(action){case 'addShortcut':shortcutEditor();break;case 'addFolder':addFolder();break;case 'addPlaylist':playlistEditor();break;case 'sync':syncAll(false);break;case 'metadataRefresh':void refreshArtwork();break;case 'fullScan':fullScan();break;case 'appearance':showAppearance();break;case 'homeButton':homeButtonEditor();break;case 'hiddenShortcuts':tab='hidden';hiddenSection='shortcuts';render();break;case 'fullscreen':window.nativeMedia?window.nativeMedia.fullscreen():document.documentElement.requestFullscreen?.().catch(()=>toast('Full-screen request denied'));break;case 'export':exportJSON();break;case 'import':$('importFile').click();break;case 'help':help();break;case 'exit':window.nativeMedia?window.nativeMedia.exit():document.fullscreenElement?document.exitFullscreen():window.close();break}}
+ async function fullScan(){if(window.nativeMedia){await syncAll(true,false);return}if(!folders.length){toast('Add a folder first');return}if(!confirm('Full rescan checks all indexed files and removes entries no longer present. Continue?'))return;for(const folder of folders){const existing=files.filter(x=>x.folderId===folder.id).map(x=>x.id);await syncFolder(folder,true,false);if(folder.checkpoint===null){const current=await getAll('files');const currentIds=new Set(current.filter(x=>x.folderId===folder.id).map(x=>x.id));/* For deletion reconciliation, scan again only for names (avoids removing valid entries on interrupted scans). */ const onDisk=new Set();try{for await(const f of walk(folder.handle))onDisk.add(folder.id+':'+f.path);for(const id of existing)if(!onDisk.has(id))await del('files',id)}catch(err){toast('Could not reconcile deletions: '+err.message)}}}await reload()}
+ function onActivity(){activityAt=Date.now();if(scanning)abortScan=true}
+--- a/electron/main.cjs
++++ b/electron/main.cjs
+@@ -316,6 +316,7 @@
+  }catch(e){return {warning:String(e?.message||e).slice(0,180)}}
+ }
+ const mediaArtwork=require('../media-artwork.js');
++const seriesArtwork=require('./series-artwork.cjs').createSeriesArtwork(getJSON);
+ let previousMusicBrainzRequest=0;
+ // Cache and coalesce provider requests so episodes and album tracks do not repeat the same network search.
+ 
+@@ -344,6 +345,7 @@
+ }
+ async function lookupArtworkUncached({title,artist='',album='',year=null,group,tmdbKey=''}){
+  if(typeof title!=='string'||title.length>300||!['music','movies','series'].includes(group))throw Error('Invalid media lookup');
++ if(group==='series'){const result=await seriesArtwork.search({title,year,tmdbKey});return result.best?{...result.best,confident:true,artwork:result.best.poster}:{...result,reason:'Choose the correct series artwork from the available matches.'}}
+  const query=mediaArtwork.lookupTitle(title,group);if(query.length<3)return {reason:'Title too short to identify reliably'};
+  if(group==='movies'||group==='series'){
+   if(!tmdbKey){if(group==='series')return lookupSeriesReference(query,year);return {reason:'Enter a TMDB API key in Appearance to enable movie artwork; local video frames are available without a key'};}
+@@ -382,6 +384,8 @@
+  ipcMain.handle('folder:choose',async()=>{const result=await dialog.showOpenDialog(mainWindow,{properties:['openDirectory']});if(result.canceled)return null;return {path:result.filePaths[0],name:path.basename(result.filePaths[0])}});
+  ipcMain.handle('folder:scan',(_,options)=>scanFolder(options));
+  ipcMain.handle('media:metadata',(_,root,relative)=>readMediaMetadata(root,relative));
++ ipcMain.handle('media:series-search',(_,query)=>seriesArtwork.search(query));
++ ipcMain.handle('media:series-details',(_,query)=>seriesArtwork.details(query));
+  ipcMain.handle('media:artwork-search',(_,query)=>lookupArtwork(query));
+  ipcMain.handle('media:open',async(_,root,relative)=>{const filename=requirePathInside(root,relative);const err=await shell.openPath(filename);if(err)throw Error(err);showReturnButton();return true});
+  ipcMain.handle('shortcut:launch',async(_,input)=>{const result=await launch(input);showReturnButton(input?.homeButton);return result});
+--- a/electron/preload.cjs
++++ b/electron/preload.cjs
+@@ -7,6 +7,8 @@
+  chooseApp:()=>ipcRenderer.invoke('app:choose'),
+  chooseFolder:()=>ipcRenderer.invoke('folder:choose'),
+  readMetadata:(root,relative)=>ipcRenderer.invoke('media:metadata',root,relative),
++ searchSeriesArtwork:query=>ipcRenderer.invoke('media:series-search',query),
++ seriesArtworkDetails:query=>ipcRenderer.invoke('media:series-details',query),
+  lookupArtwork:query=>ipcRenderer.invoke('media:artwork-search',query),
+  onScanProgress:callback=>{const listener=(_event,state)=>callback(state);ipcRenderer.on('folder:progress',listener);return ()=>ipcRenderer.removeListener('folder:progress',listener)},
+  scanFolder:opts=>ipcRenderer.invoke('folder:scan',opts),
+--- a/index.html
++++ b/index.html
+@@ -1,7 +1,7 @@
+ <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#10141d"><meta name="description" content="Real Media Launcher"><title>Real Media Launcher</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="stylesheet" href="style.css"></head><body>
+ <header><div class="brand"><span class="brand-mark">▶</span><div><strong>Real Media</strong><small>Launcher</small></div></div><div class="top-actions"><button id="homeBtn" class="home-btn" title="Return to launcher home" aria-label="Return to launcher home" hidden>← Home</button><span id="syncStatus" class="status">Ready</span><button id="syncBtn" class="icon-btn" title="Sync media library" aria-label="Sync media library">⟳</button><button id="searchBtn" class="icon-btn" title="Search" aria-label="Search"><svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.8" cy="10.8" r="6.3" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="m15.5 15.5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button><button id="addBtn" class="icon-btn add-icon" title="Add shortcut" aria-label="Add shortcut">＋</button><button id="menuBtn" class="ghost" title="Menu">☰</button></div></header>
+ <nav id="tabs" aria-label="Sections"><button data-tab="home" class="active">Home</button><button data-tab="movies">Movies</button><button data-tab="series">Series</button><button data-tab="music">Music</button><button data-tab="photos">Photos</button><button data-tab="playlists">Playlists</button><button data-tab="library">All files</button><button data-tab="hidden">Hidden items</button></nav>
+-<main><div class="heading"><div><h1 id="pageTitle">Your media</h1><p id="pageSub">Your shortcuts and media, together.</p></div><div id="searchPanel" class="search-panel" hidden><input id="search" type="search" placeholder="Search shortcuts and media…" aria-label="Search"><label class="hidden-search-toggle"><input type="checkbox" id="includeHidden"> Include hidden</label><button id="closeSearch" class="icon-btn" aria-label="Close search">✕</button></div></div><div class="sort-controls" hidden><label for="sortMode">Sort by</label><select id="sortMode" aria-label="Sort items"><option value="manual">Manual order</option><option value="alphabetical">Alphabetical (A–Z)</option><option value="numerical">Numerical (natural order)</option><option value="date-new">Date (newest first)</option><option value="date-old">Date (oldest first)</option></select><small id="sortHint" class="muted"></small></div><div id="hiddenSections" class="hidden-sections" hidden><button class="ghost" data-hidden-section="files">Hidden files</button><button class="ghost" data-hidden-section="shortcuts">Hidden Shortcuts</button></div><section id="tiles" class="tiles"></section><div id="empty" class="empty" hidden>No items yet. Choose <b>＋</b> to get started.</div></main>
+-<div id="contextMenu" class="context-menu" role="menu" hidden></div><div id="overlay" class="overlay" hidden></div><aside id="drawer" class="drawer" aria-label="Settings" hidden><div class="drawerHead"><div><h2>Menu</h2><div class="version-label" id="versionLabel" aria-label="Installed version">Version 0.12.0</div></div><button data-close="drawer" class="ghost">✕</button></div><button data-action="addShortcut">＋ Add shortcut</button><button data-action="addFolder">▣ Add media folder</button><button data-action="addPlaylist">♫ Create playlist</button><button data-action="sync">⟳ Incremental sync</button><button data-action="fullScan">↻ Full rescan</button><button data-action="metadataRefresh">▣ Refresh metadata &amp; artwork</button><hr><label class="toggle"><input id="autoScan" type="checkbox" checked> Index during idle time</label><button data-action="hiddenShortcuts">Restore hidden shortcuts</button><button data-action="homeButton">Home return button</button><button data-action="appearance">◐ Appearance &amp; colours</button><button data-action="fullscreen">⛶ Full-screen launcher</button><button data-action="export">⇩ Export settings & library index</button><button data-action="import">⇧ Import settings & library index</button><button data-action="help">ⓘ Help & limitations</button><button data-action="exit">⏻ Exit full-screen / close tab</button><p class="muted">Settings and media index are stored locally on this device.</p></aside>
++<div id="seriesBackdrop" class="series-backdrop" aria-hidden="true" hidden></div><main><div class="heading"><div><h1 id="pageTitle">Your media</h1><p id="pageSub">Your shortcuts and media, together.</p></div><div id="searchPanel" class="search-panel" hidden><input id="search" type="search" placeholder="Search shortcuts and media…" aria-label="Search"><label class="hidden-search-toggle"><input type="checkbox" id="includeHidden"> Include hidden</label><button id="closeSearch" class="icon-btn" aria-label="Close search">✕</button></div></div><div class="sort-controls" hidden><label for="sortMode">Sort by</label><select id="sortMode" aria-label="Sort items"><option value="manual">Manual order</option><option value="alphabetical">Alphabetical (A–Z)</option><option value="numerical">Numerical (natural order)</option><option value="date-new">Date (newest first)</option><option value="date-old">Date (oldest first)</option></select><small id="sortHint" class="muted"></small></div><div id="seriesNavigation" class="series-navigation" aria-label="Series navigation" hidden></div><div id="hiddenSections" class="hidden-sections" hidden><button class="ghost" data-hidden-section="files">Hidden files</button><button class="ghost" data-hidden-section="shortcuts">Hidden Shortcuts</button></div><section id="tiles" class="tiles"></section><div id="empty" class="empty" hidden>No items yet. Choose <b>＋</b> to get started.</div></main>
++<div id="contextMenu" class="context-menu" role="menu" hidden></div><div id="overlay" class="overlay" hidden></div><aside id="drawer" class="drawer" aria-label="Settings" hidden><div class="drawerHead"><div><h2>Menu</h2><div class="version-label" id="versionLabel" aria-label="Installed version">Version 0.13.0</div></div><button data-close="drawer" class="ghost">✕</button></div><button data-action="addShortcut">＋ Add shortcut</button><button data-action="addFolder">▣ Add media folder</button><button data-action="addPlaylist">♫ Create playlist</button><button data-action="sync">⟳ Incremental sync</button><button data-action="fullScan">↻ Full rescan</button><button data-action="metadataRefresh">▣ Refresh metadata &amp; artwork</button><hr><label class="toggle"><input id="autoScan" type="checkbox" checked> Index during idle time</label><button data-action="hiddenShortcuts">Restore hidden shortcuts</button><button data-action="homeButton">Home return button</button><button data-action="appearance">◐ Appearance &amp; colours</button><button data-action="fullscreen">⛶ Full-screen launcher</button><button data-action="export">⇩ Export settings & library index</button><button data-action="import">⇧ Import settings & library index</button><button data-action="help">ⓘ Help & limitations</button><button data-action="exit">⏻ Exit full-screen / close tab</button><p class="muted">Settings and media index are stored locally on this device.</p></aside>
+ <div id="modal" class="modal" role="dialog" aria-modal="true" hidden><div class="modalHead"><h2 id="modalTitle">Add shortcut</h2><button id="closeModal" class="ghost">✕</button></div><div id="modalBody"></div></div>
+-<div id="toast" class="toast" role="status" aria-live="polite"></div><input id="importFile" type="file" accept="application/json" hidden><script src="media-artwork.js" defer></script><script src="home-utils.js" defer></script><script src="app.js" defer></script></body></html>
++<div id="toast" class="toast" role="status" aria-live="polite"></div><input id="importFile" type="file" accept="application/json" hidden><script src="media-artwork.js" defer></script><script src="home-utils.js" defer></script><script src="series-utils.js" defer></script><script src="app.js" defer></script><script src="series-ui.js" defer></script></body></html>
+--- a/style.css
++++ b/style.css
+@@ -107,6 +107,22 @@
+ .hidden-sections{display:flex;gap:10px;margin-bottom:20px}.hidden-sections .active{outline:2px solid var(--theme-accent)}
+ .frame-preview{width:100%;max-height:260px;object-fit:contain;background:#10141d;border-radius:10px}
+ 
++/* Keep show backgrounds on their own faint layer; navigation and cards remain fully opaque. */
++
++.series-backdrop{position:fixed;inset:145px 0 0;z-index:0;pointer-events:none;background-size:cover;background-position:center;opacity:.12}
++body.series-page main,body.series-page header,body.series-page nav{position:relative;z-index:1}
++.series-navigation{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px}
++.tile[data-kind="series-show"] .art img,.tile[data-kind="series-season"] .art img{object-fit:contain}
++
++/* Candidate cards expose show identity, year and provider before an uncertain match is accepted. */
++
++.artwork-candidates{display:grid;gap:12px}
++.artwork-candidate{display:flex;align-items:flex-start;gap:14px;text-align:left;width:100%;white-space:normal}
++.artwork-candidate>img{width:85px;height:125px;object-fit:contain;flex-shrink:0}
++.artwork-candidate>span{display:grid;gap:8px;font-size:13px;line-height:1.5}
++.artwork-candidate small{color:var(--theme-muted)}
++.series-credit{align-self:center;margin-left:auto}.series-credit a{color:inherit}
++
+ /* Fit user-selected artwork and photos without cropping or distortion. */
+ 
+ .art img.fit-artwork{object-fit:contain;padding:0}
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "real-media-launcher",
+   "productName": "Real Media Launcher",
+-  "version": "0.12.0",
++  "version": "0.13.0",
+   "private": true,
+   "description": "Full-screen media hub and Windows launcher",
+   "main": "electron/main.cjs",
+@@ -10,7 +10,7 @@
+     "postinstall": "node node_modules/ffmpeg-static/install.js",
+     "build:windows": "electron-builder --win nsis portable --x64",
+     "build:windows:dir": "electron-builder --win dir --x64",
+-    "check": "node --check app.js && node --check media-artwork.js && node --check home-utils.js && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/windows-apps.cjs && node --check electron/media-preview.cjs && node --check electron/home-button.cjs && node --check electron/home-button-preload.cjs && node --check electron/home-button-ui.js && npm test",
++    "check": "node --check app.js && node --check media-artwork.js && node --check home-utils.js && node --check series-utils.js && node --check series-ui.js && node --check electron/series-artwork.cjs && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/windows-apps.cjs && node --check electron/media-preview.cjs && node --check electron/home-button.cjs && node --check electron/home-button-preload.cjs && node --check electron/home-button-ui.js && npm test",
+     "test": "node --test tests/*.test.cjs",
+     "test:desktop": "node tests/desktop-smoke.cjs"
+   },
+@@ -30,6 +30,8 @@
+       "app.js",
+       "home-utils.js",
+       "media-artwork.js",
++      "series-utils.js",
++      "series-ui.js",
+       "manifest.webmanifest",
+       "sw.js",
+       "icons/**/*",
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "real-media-launcher",
+-  "version": "0.12.0",
++  "version": "0.13.0",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "real-media-launcher",
+-      "version": "0.12.0",
++      "version": "0.13.0",
+       "hasInstallScript": true,
+       "dependencies": {
+         "ffmpeg-static": "5.3.0",
+--- a/sw.js
++++ b/sw.js
+@@ -1 +1 @@
+-const CACHE='real-media-launcher-v12';const ASSETS=['./','./index.html','./style.css','./app.js','./media-artwork.js','./home-utils.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){const c=r.clone();caches.open(CACHE).then(cache=>cache.put(e.request,c))}return r}).catch(()=>caches.match(e.request)))})
++const CACHE='real-media-launcher-v13';const ASSETS=['./','./index.html','./style.css','./app.js','./media-artwork.js','./series-utils.js','./series-ui.js','./home-utils.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()))});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==self.location.origin)return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){const c=r.clone();caches.open(CACHE).then(cache=>cache.put(e.request,c))}return r}).catch(()=>caches.match(e.request)))})
+--- a/README.md
++++ b/README.md
+@@ -1,7 +1,27 @@
+-# Real Media Launcher v0.12.0
++# Real Media Launcher v0.13.0
+ 
+ An installable Windows media home screen, with the existing browser/PWA mode preserved.
+ 
++
++## v0.13 grouped series on 20 November 2026
++
++Open **Series** to browse **main show name → Series 1 / Series 2 / Series 3 → episodes**. Shows sort naturally by name, seasons numerically, and episodes by episode number. Episode cards lead with the number (for example, Episode 2 — The Arrival) instead of repeating a long filename that hides it. Use **All series** and the show-name back buttons to move up; in-session navigation keeps the scroll position for each level. The Home return button still returns to the same running launcher view.
++
++The hierarchy is derived from existing files without changing their paths or IDs. Supported hints include S01E02, 1x02, named Series/Season and Episode patterns, and Season 1/Series 1 folders. Specials are season 0; unresolved season numbers remain under Other episodes. Release years keep remakes apart when available. Existing indexed files can appear immediately; a full rescan is not required. A video incorrectly identified as a show can be corrected through **right-click file → Edit series grouping**. This records the show title/year, season and episode, or allows the file to stay in Movies; rescans preserve these overrides. Ambiguous filenames cannot always be inferred correctly.
++
++**Artwork & background** is available within a show or by right-clicking its main card. Automatic show lookup follows the existing **Appearance & colours → Automatically search online** setting. **Find artwork in online databases** runs an explicit search even when automatic lookup is off. TVmaze requires no key; TMDB uses the key already configured in Appearance. Searches combine providers where available, rank name/year matches, recognise original-language names from TMDB, prefer an exact year, and merge references to the same name/year across providers. Only one exact identity is applied automatically. Otherwise the card indicates available artwork choices, and the artwork editor opens a selection of posters, titles, years, providers and descriptions. You can refine the search title and first release year without renaming files. A provider failure does not discard useful results from the other provider.
++
++A selected reference supplies the main poster and, where available, a backdrop and season posters. The backdrop falls back to the show poster, then a local episode image. Custom **main series icons** are fitted without cropping and remain separate from the reference/background; choosing a new online match does not replace a custom icon. Reference credits are shown in the Series controls. Online descriptions, image coverage and season posters depend on the source catalogue and its access conditions.
++
++**Series display settings** controls the global background default. Backgrounds start at **12% opacity**, support **0–100%**, and can be turned off. Each show's artwork editor can inherit those defaults or override visibility/opacity. The background appears only while browsing that show's seasons/episodes; cards, text and controls stay fully opaque. At the top-level catalogue there is no single show background. The custom icon is not used to replace a separately selected online backdrop.
++
++Series references/custom icons/background controls are stored as additive preferences; explicit grouping lives on the file record. IndexedDB schema remains version 1, and both types of setting are included in the existing JSON export/import. File IDs, playlists, Home pins, hidden media, original files and player launch controls are preserved. Settings writes now merge atomically so background artwork updates do not overwrite simultaneous user changes.
++
++Verification: **60 automated tests** and the real Windows/Electron desktop smoke passed, including hierarchy navigation, episode playback routing (with a test handler), ambiguous choice selection, icon/background separation, opacity/off controls, reload and backup/import persistence, atomic preferences, and manual grouping across a simulated rescan. A live TVmaze lookup returned the intended show and **nine season posters**; TMDB success/failure paths were fixture-tested, not verified with a real user key. The unpacked Windows x64 packaging check uses `.drm-tools/verification-v013/build`; screenshots/results from the reusable desktop smoke remain under `.drm-tools/verification-v012`. Actual user libraries, unrecognised naming schemes, real episode-player playback, TMDB account access and installer installation still need manual checks.
++
++The work is on `feature/series-seasons-artwork`; earlier uncommitted work was preserved and no commit was made automatically. `v0.12_to_v0.13.patch` records this step separately from earlier edits. For rollback, review it, run `git apply --reverse --check v0.12_to_v0.13.patch`, then apply the reverse patch only if the check succeeds. Keep user data and source media. Optional saved show preferences can remain dormant in the older version. Pre-change source copies are also under the ignored `.drm-tools/series-baseline`. Development notes are maintained in `docs/DEV_LOG.md`; a new DOCX is not claimed because the required renderer is unavailable.
++
++Provider references: [TVmaze search, images and seasons](https://www.tvmaze.com/api), [TMDB show search](https://developer.themoviedb.org/reference/search-tv), [TMDB show images](https://developer.themoviedb.org/reference/tv-series-images).
+ 
+ ## v0.12 changes on 20 November 2026
+ 
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,3 +1,15 @@
++## 0.13.0 — 20 November 2026
++
++- Request: group Series by show, season and episode; find suitable online imagery with a chooser for plausible alternatives; support custom show icons and controllable backgrounds.
++- Added series-utils.js for reversible filename/folder inference, remake separation, natural ordering, readable episode labels, background validation and explicit grouping overrides. Added series-ui.js for three-level navigation, scroll-aware Back controls, show icons, candidate selection, global/per-show background settings, attribution, preference persistence and manual grouping correction.
++- Added electron/series-artwork.cjs for TVmaze plus optional TMDB search, conservative identity/year ranking, original-name aliases, provider deduplication/failure handling and backdrop/season-image retrieval. Extended electron/main.cjs and preload.cjs with the corresponding native operations while retaining existing launch/player controls.
++- Integrated app.js, index.html and style.css; kept file IDs/playlists/Home pins unchanged, deferred old per-episode automatic reference searches in favour of shared show references, preserved grouping through batched scans, and made settings writes atomic. Updated package.json/package-lock.json to 0.13.0, included the new assets/checks and advanced the PWA cache in sw.js. No dependency changes.
++- Files for evidence: tests/series.test.cjs (seven behavioural tests), expanded tests/desktop-smoke.cjs, adjusted version/backup expectations in tests/home-layout.test.cjs and tests/media-artwork.test.cjs, README.md, docs/DEV_LOG.md, TEST_REPORT_v0.13.txt and a scoped v0.12_to_v0.13.patch.
++- Verification: npm run check passed all syntax checks and 60 tests. Real Electron desktop smoke passed grouped navigation, episode routing, candidate selection, opacity/off controls, custom icons, reload/backup/import persistence, atomic preference writes and manual grouping preservation on a simulated rescan. Screenshots of all three levels were inspected. Live TVmaze returned the intended show and nine season posters; TMDB ranking/failure handling used fixtures because no user key was supplied. Unpacked Windows x64 packaging completed with the series assets.
++- Untested: actual-library naming accuracy, real player playback and remote input, TMDB authentication/live images, final installer installation and streaming-service playback. No audio/DRM capability claims.
++- Data: schema version 1 retained; optional per-show preferences and grouping fields are exported/imported. Source paths, files, user accounts and production profiles were not changed by tests. Automatic online lookup remains opt-in; an explicit artwork search is user-triggered.
++- Rollback: earlier uncommitted work remains intact. Review and reverse only v0.12_to_v0.13.patch after git apply --reverse --check succeeds; never blanket-reset the working tree. Backed-up prior source is under .drm-tools/series-baseline. Keep user media/settings; older code ignores optional new fields. DOCX rendering remains unavailable, so docs/DEV_LOG.md is authoritative.
++
+ ## 0.12.0 — 20 November 2026
+ 
+ - Request: make Store shortcuts resilient to updates; improve indexing, metadata and thumbnail selection; show photos; restore removed shortcuts; add a positionable Home overlay.
+--- a/docs/DEV_LOG.md
++++ b/docs/DEV_LOG.md
+@@ -1,4 +1,23 @@
+ # Real Media Launcher development log
++
++## 20 November 2026 — Version 0.13 grouped series and show artwork
++
++The user requested show-name to season to episode navigation, the best suitable online artwork with selection for plausible alternatives, custom main-show icons and optional/adjustable image backgrounds. Existing work was uncommitted, so it was preserved on feature/series-seasons-artwork. A copy of the source files touched by this step was saved under the ignored .drm-tools/series-baseline before edits. No automatic commit was made.
++
++Implementation: pure series-utils.js derives show identities from filenames/folders, retains release years for remakes, sorts naturally and labels episodes clearly. series-ui.js manages hierarchy navigation, per-level scroll positions, selection UI, icon/background settings and grouping corrections. electron/series-artwork.cjs searches TVmaze and optional TMDB, conservatively ranks identities/years, handles aliases and provider failures, merges same-show cross-provider results, and retrieves backdrop/season images. App integration keeps original file IDs and existing player calls, while the image layer has independent 0–100% opacity (default 12%) and global/per-show visibility. Custom icons and selected references are independent. Preference updates now use one read/write transaction; batch indexing preserves explicit grouping choices, including keeping a video in Movies.
++
++Touched files: app.js; new series-utils.js and series-ui.js; index.html; style.css; new electron/series-artwork.cjs; electron/main.cjs/preload.cjs; package.json/package-lock.json; sw.js; tests/series.test.cjs and desktop-smoke.cjs; version/backup assertion updates in home-layout.test.cjs and media-artwork.test.cjs; README.md; CHANGELOG.md; this log; TEST_REPORT_v0.13.txt; v0.12_to_v0.13.patch. No new dependencies or source-file renames.
++
++Verification: npm run check passed syntax and 60 automated tests. The real Windows/Electron smoke used an isolated profile and synthetic episode records. It exercised show → season → episode navigation, episode-number ordering and playback routing through a stub (no player was launched), a two-candidate chooser, per-show/global opacity and background-off states, custom icon upload without losing the reference/backdrop, preference reload, JSON export/import, concurrent settings updates and manual grouping surviving a simulated rescan. Screenshots for catalogue/seasons/episodes were visually inspected. A live TVmaze sample returned the intended show plus nine season posters. TMDB ranking/failure and details logic were covered with fixtures; live access needs a valid user key. An isolated unpacked x64 Windows build completed with all series assets.
++
++Manual verification still required: the user's naming schemes, incorrect/ambiguous real folder layouts, actual media-player output, TMDB access/coverage, remote/touch operation and final installer installation. Automatic grouping is an inference; Edit series grouping can correct it without changing source media. Online searches follow the existing opt-in setting except when explicitly requested by the user.
++
++Data and rollback: database schema stays at 1. Optional seriesSettings/seriesAppearance and per-file grouping fields are included in the existing backup format; files, paths, playlists, pins, hidden media and account data are preserved. Tests write only the ignored fixture/profile/build directories. Review the scoped v0.12_to_v0.13.patch and check its reverse application before rollback; avoid blanket Git restore/reset because the branch includes older uncommitted work. Keep user data; older versions ignore additive fields. The original desktop harness backup was reconstructed from the task's isolated edits for the scoped patch; other existing-file snapshots were taken before edits.
++
++Documentation remains Markdown because the document library is available but the required LibreOffice rendering tool is not installed. No new DOCX was generated or claimed visually verified.
++
++Sources: https://www.tvmaze.com/api ; https://developer.themoviedb.org/reference/search-tv ; https://developer.themoviedb.org/reference/tv-series-images
++
+ 
+ ## 20 November 2026 — Version 0.12 media and application improvements
+ 
+--- a/tests/home-layout.test.cjs
++++ b/tests/home-layout.test.cjs
+@@ -35,6 +35,6 @@
+  assert.match(app,/Array\.isArray\(data\.prefs\?\.homePins\)/);
+  assert.match(html,/id="sortMode"/);
+  assert.match(app,/if\(e.pointerType!==.mouse.\)/);
+- assert.equal(pkg.version,'0.12.0');
++ assert.equal(pkg.version,'0.13.0');
+  assert.ok(pkg.build.files.includes('home-utils.js'));
+ });
+--- a/tests/media-artwork.test.cjs
++++ b/tests/media-artwork.test.cjs
+@@ -7,4 +7,4 @@
+ test('file type glyph fallback can be overridden and unknown extensions work',()=>{assert.equal(art.fallbackFor({name:'x.flac'}),'♫');assert.equal(art.fallbackFor({name:'x.xyz'}, {xyz:'★'}),'★')});
+ test('manual artwork takes precedence over embedded, online, and generic and survives scans',()=>{assert.match(ui,/item\.manualArtwork\|\|item\.embeddedArtwork\|\|item\.onlineArtwork/);assert.match(ui,/let next=\{\.\.\.previous,\.\.\.item/);assert.match(ui,/previous&&!previous\.manualArtwork&&!previous\.embeddedArtwork/)});
+ test('native metadata and online provider operations are wired separately',()=>{assert.match(native,/music-metadata/);assert.match(native,/ipcMain\.handle\('media:metadata'/);assert.match(native,/ipcMain\.handle\('media:artwork-search'/);assert.match(native,/api\.themoviedb\.org/);assert.match(native,/musicbrainz\.org/);assert.match(ui,/data-action/);});
+-test('user-defined file extensions reach native scanner and settings are backed up',()=>{assert.match(ui,/extraExtensions:Object\.keys\(artworkPrefs\.filetypeGroups\)/);assert.match(ui,/prefs:\{autoScan,appearance,artworkPrefs:\{\.\.\.artworkPrefs,tmdbKey:''\},homePins,libraryOrder,hiddenFileIds,sortMode,homeButtonPrefs\}/);assert.match(native,/const allowed=new Set/)});
++test('user-defined file extensions reach native scanner and settings are backed up',()=>{assert.match(ui,/extraExtensions:Object\.keys\(artworkPrefs\.filetypeGroups\)/);assert.match(ui,/prefs:\{autoScan,appearance,artworkPrefs:\{\.\.\.artworkPrefs,tmdbKey:''\},homePins,libraryOrder,hiddenFileIds,sortMode,homeButtonPrefs,seriesSettings,seriesAppearance\}/);assert.match(native,/const allowed=new Set/)});
+--- a/tests/desktop-smoke.cjs
++++ b/tests/desktop-smoke.cjs
+@@ -24,7 +24,7 @@
+  const mod=new Module(filename,module);mod.filename=filename;mod.paths=Module._nodeModulePaths(path.dirname(filename));
+  const originalRequire=mod.require.bind(mod);
+  mod.require=id=>id==='electron'?{...electron,BrowserWindow:HiddenWindow,app:{getPath:()=>path.join(work,'profile'),whenReady:()=>({then(){}}),on(){}}}:originalRequire(id);
+- mod._compile((await fs.readFile(filename,'utf8'))+'\nmodule.exports={scanFolder,lookupArtwork,showReturnButton,restore,attachWindow(win){mainWindow=win},getOverlay(){return homeOverlay}};',filename);
++ mod._compile((await fs.readFile(filename,'utf8'))+'\nmodule.exports={scanFolder,lookupArtwork,showReturnButton,restore,attachWindow(win){mainWindow=win},getOverlay(){return homeOverlay},seriesArtwork};',filename);
+  const native=mod.exports;
+  const {createPreview}=require('../electron/media-preview.cjs');
+  const {listStoreApps}=require('../electron/windows-apps.cjs');
+@@ -51,10 +51,14 @@
+  ipcMain.handle('home-button:settings',()=>({}));ipcMain.handle('shortcut:home',()=>native.restore());
+  ipcMain.handle('home-button:hover',(event,value)=>{const overlay=native.getOverlay();if(event.sender===overlay?.webContents)overlay.edgeShape(value)});
+  ipcMain.handle('app:store-list',()=>apps);
++ const played=[];
++ ipcMain.handle('media:open',(_,directory,relative)=>{played.push(relative);return true});
++ ipcMain.handle('media:series-search',(_,query)=>query.title==='Example Show'?Promise.resolve({best:null,candidates:[{source:'TVmaze',id:90001,title:'Example Show',year:'2005',poster:first.artwork,description:'First original show'},{source:'TVmaze',id:90002,title:'Example Show',year:'2020',poster:second.artwork,description:'Later adaptation'}]}):native.seriesArtwork.search(query));
++ ipcMain.handle('media:series-details',(_,query)=>query.id>=90000?Promise.resolve({backdrop:second.artwork,seasons:{'1':first.artwork,'2':second.artwork}}):native.seriesArtwork.details(query));
+  ipcMain.handle('folder:scan',(_,options)=>native.scanFolder(options));
+  ipcMain.handle('media:metadata',()=>({}));
+- ipcMain.handle('media:preview',(_,directory,relative,seconds)=>createPreview(path.join(directory,relative),path.join(work,'cache'),nativeImage,seconds));
+- const win=new HiddenWindow({show:false,width:1280,height:900,webPreferences:{preload:path.join(root,'electron/preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:false}});
++ ipcMain.handle('media:preview',(_,directory,relative,seconds)=>/^(Example\.Show\.|Zulu\.S)/.test(relative)?{artwork:first.artwork,seconds:Number(seconds)||0}:createPreview(path.join(directory,relative),path.join(work,'cache'),nativeImage,seconds));
++ const win=new HiddenWindow({show:false,width:1280,height:900,webPreferences:{preload:path.join(root,'electron/preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:false,offscreen:true}});
+  native.attachWindow(win);
+  win.webContents.on('console-message',(_event,_level,message)=>{if(/Uncaught|TypeError|ReferenceError|SyntaxError/.test(message))errors.push(message)});
+  await win.loadFile(path.join(root,'index.html'));
+@@ -75,8 +79,56 @@
+  assert.equal(await win.webContents.executeJavaScript('tab'),'hidden');
+  assert.deepEqual(errors,[]);
+  const reference=await native.lookupArtwork({title:'The Office S02E03 1080p',group:'series',year:2005});assert.equal(reference.confident,true);
++ const realSeriesDetails=await native.seriesArtwork.details({source:reference.source,id:reference.id});
+  await win.webContents.executeJavaScript(`(async()=>{await put('files',{id:'race',modified:1,manualArtwork:'latest',manualTitle:'User choice'});await putMany('files',[{id:'race',modified:1,manualArtwork:'stale',manualTitle:'Old choice'}]);const row=await req(tx('files').get('race'));if(row.manualArtwork!=='latest'||row.manualTitle!=='User choice')throw Error('Scan overwrote user changes');await del('files','race');await syncNativeFolder({id:'native-smoke',nativePath:${JSON.stringify(media)},name:'Smoke folder'});const found=await getAll('files');if(found.filter(x=>x.folderId==='native-smoke').length!==2)throw Error('Renderer scan import failed');return true})()`);
+- const report={batchedIndexPreservesManualEdits:true,rendererIndexImport:true,syntheticScanFiles:benchmark.items.length,syntheticScanMilliseconds:scanMilliseconds,tvReferenceSource:reference.source,storeApps:apps.length,spotifyRegistered:!!spotify,videoTimestampFramesDiffer:true,photoPreview:true,scanCount:scan.items.length,incrementalChanges:incremental.items.length,hiddenShortcutRestore:true,manualArtworkFit:true,storePicker:true,perAppHomeSettings:true,homeOverlayReturn:true,realServicePlaybackTested:false};
++ await win.webContents.executeJavaScript(`(async()=>{
++ seriesSettings=Object.create(null);seriesAppearance={enabled:true,opacity:.12};await savePreferences({seriesSettings,seriesAppearance});
++ const rows=['Example.Show.2005.S01E10.mkv','Example.Show.2005.S01E02.mkv','Example.Show.2005.S02E01.mkv','Zulu.S01E01.mkv'];
++ for(const name of rows)await put('files',{id:'series:'+name,folderId:'media',name,path:name,group:'series',metadataChecked:true});
++ await reload();tab='series';navigateSeries();
++ if(listItems().map(item=>item.name).join('|')!=='Example Show|Zulu')throw Error('Series catalogue grouping failed');
++ const show=listItems()[0];await activateCard(show.id,'series-show');
++ if(listItems().map(item=>item.name).join('|')!=='Series 1|Series 2')throw Error('Season screen failed');
++ await activateCard('1','series-season');
++ if(displayName(listItems()[0])!=='Episode 2')throw Error('Episode labels hide the episode number');
++ if(listItems()[0].seriesInfo.episode!==2||listItems()[1].seriesInfo.episode!==10)throw Error('Episode order failed');
++ await activateCard(listItems()[0].id,'file');
++ seriesArtworkEditor(show);await document.querySelector('#seriesSearchArtwork').onclick();
++ if(document.querySelectorAll('[data-reference-index]').length!==2)throw Error('Ambiguous candidates are not selectable');
++ await document.querySelector('[data-reference-index="0"]').onclick();
++ if(seriesSettings[show.id].reference.id!==90001||seriesSettings[show.id].seasons['2']!==${JSON.stringify(second.artwork)})throw Error('Selected reference was not saved');
++ seriesArtworkEditor(show);let form=document.querySelector('#seriesArtworkForm');form.elements.inherit.checked=false;form.elements.opacity.value='35';form.elements.backgroundEnabled.checked=true;await form.onsubmit({preventDefault(){}});
++ if(document.querySelector('#seriesBackdrop').hidden||document.querySelector('#seriesBackdrop').style.opacity!=='0.35')throw Error('Per-show background opacity failed');
++ if(getComputedStyle(document.querySelector('.tile')).opacity!=='1')throw Error('Background opacity faded the cards');
++ seriesArtworkEditor(show);form=document.querySelector('#seriesArtworkForm');form.elements.inherit.checked=true;await form.onsubmit({preventDefault(){}});
++ seriesDisplayEditor();form=document.querySelector('#seriesDisplayForm');form.elements.enabled.checked=false;await form.onsubmit({preventDefault(){}});
++ if(!document.querySelector('#seriesBackdrop').hidden)throw Error('Global background off failed');
++ seriesDisplayEditor();form=document.querySelector('#seriesDisplayForm');form.elements.enabled.checked=true;form.elements.opacity.value='18';await form.onsubmit({preventDefault(){}});
++ if(document.querySelector('#seriesBackdrop').style.opacity!=='0.18')throw Error('Global background opacity failed');
++ seriesArtworkEditor(show);form=document.querySelector('#seriesArtworkForm');const bytes=await(await fetch(${JSON.stringify(first.artwork)})).arrayBuffer();const input=new DataTransfer();input.items.add(new File([bytes],'show-icon.jpg',{type:'image/jpeg'}));form.elements.icon.files=input.files;await form.onsubmit({preventDefault(){}});
++ navigateSeries();if(!listItems()[0].manualArtwork)throw Error('Custom main show icon failed');
++ if(!seriesSettings[show.id].reference||!seriesSettings[show.id].backdrop)throw Error('Custom icon replaced background reference');
++ navigateSeries(show.id,'1');window.scrollTo(0,0);return true;
++ })()`);
++ assert.ok(played.at(-1).includes('S01E02'));
++ await new Promise(resolve=>setTimeout(resolve,180));
++ await fs.writeFile(path.join(work,'series-episodes.png'),(await win.webContents.capturePage()).toPNG());
++ await win.webContents.executeJavaScript('navigateSeries(seriesLocation.showId)');await new Promise(resolve=>setTimeout(resolve,180));
++ await fs.writeFile(path.join(work,'series-seasons.png'),(await win.webContents.capturePage()).toPNG());
++ await win.webContents.executeJavaScript('navigateSeries()');await new Promise(resolve=>setTimeout(resolve,180));
++ await fs.writeFile(path.join(work,'series-shows.png'),(await win.webContents.capturePage()).toPNG());
++ const reloadFinished=new Promise(resolve=>win.webContents.once('did-finish-load',resolve));win.webContents.reload();await reloadFinished;
++ await win.webContents.executeJavaScript(`(async()=>{
++ while(!db)await new Promise(resolve=>setTimeout(resolve,10));
++ const saved=await req(tx('prefs').get('settings'));while(seriesAppearance.opacity!==saved.seriesAppearance.opacity)await new Promise(resolve=>setTimeout(resolve,10));
++ const id=Object.keys(seriesSettings).find(key=>seriesSettings[key].customIcon);if(!id||seriesAppearance.opacity!==.18)throw Error('Series settings did not survive reload');
++ await Promise.all([savePreferences({seriesConcurrencyA:1}),savePreferences({seriesConcurrencyB:2})]);const merged=await req(tx('prefs').get('settings'));if(merged.seriesConcurrencyA!==1||merged.seriesConcurrencyB!==2)throw Error('Concurrent settings writes lost data');
++ const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;let exported;URL.createObjectURL=blob=>{exported=blob;return 'blob:series-smoke'};HTMLAnchorElement.prototype.click=()=>{};
++ try{await exportJSON();const backup=JSON.parse(await exported.text());if(!backup.prefs.seriesSettings[id].customIcon||backup.prefs.seriesAppearance.opacity!==.18)throw Error('Series backup omits settings');const originalConfirm=window.confirm;window.confirm=()=>true;try{seriesSettings=Object.create(null);seriesAppearance={enabled:false,opacity:0};await importJSON(new File([JSON.stringify({format:backup.format,prefs:{seriesSettings:backup.prefs.seriesSettings,seriesAppearance:backup.prefs.seriesAppearance}})],'series-backup.json',{type:'application/json'}));if(!seriesSettings[id].customIcon||seriesAppearance.opacity!==.18)throw Error('Series settings import failed')}finally{window.confirm=originalConfirm}}finally{URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click}
++ await put('files',{id:'group-override',name:'Unnumbered.mkv',path:'Unnumbered.mkv',group:'movies',folderId:'media',metadataChecked:true,localArtwork:${JSON.stringify(first.artwork)},modified:123});await reload();seriesGroupingEditor(files.find(file=>file.id==='group-override'));const grouping=document.querySelector('#seriesGroupingForm');grouping.elements.title.value='Corrected Series';grouping.elements.year.value='2010';grouping.elements.season.value='3';grouping.elements.episode.value='4';await grouping.onsubmit({preventDefault(){},target:grouping});const corrected=await req(tx('files').get('group-override'));await putMany('files',[{...corrected,group:'movies',seriesTitle:'Stale name',seriesSeason:1}]);const rescanned=await req(tx('files').get('group-override'));if(rescanned.seriesTitle!=='Corrected Series'||rescanned.seriesSeason!==3||rescanned.group!=='series')throw Error('Rescan lost explicit series grouping');await del('files','group-override');await reload();
++ tab='series';navigateSeries(id,'1');if(displayName(listItems()[0])!=='Episode 2')throw Error('Navigation after reload failed');return true;
++ })()`);
++ const report={seriesGroupingOverrideRescan:true,seriesPersistenceAndBackup:true,atomicPreferenceWrites:true,liveSeriesSeasonPosters:Object.keys(realSeriesDetails.seasons).length,seriesHierarchy:true,ambiguousArtworkSelection:true,seriesBackgroundOpacity:true,seriesBackgroundOff:true,customSeriesIcon:true,episodePlaybackRouting:true,batchedIndexPreservesManualEdits:true,rendererIndexImport:true,syntheticScanFiles:benchmark.items.length,syntheticScanMilliseconds:scanMilliseconds,tvReferenceSource:reference.source,storeApps:apps.length,spotifyRegistered:!!spotify,videoTimestampFramesDiffer:true,photoPreview:true,scanCount:scan.items.length,incrementalChanges:incremental.items.length,hiddenShortcutRestore:true,manualArtworkFit:true,storePicker:true,perAppHomeSettings:true,homeOverlayReturn:true,realServicePlaybackTested:false};
+  await fs.writeFile(path.join(work,'results.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+  overlay.destroy();win.destroy();clearTimeout(timer);app.exit(0);
+ }).catch(error=>{console.error(error.stack);clearTimeout(timer);app.exit(1)});
+--- /dev/null
++++ b/series-utils.js
+@@ -0,0 +1,71 @@
++'use strict';
++
++// Derive a non-destructive show, season and episode hierarchy from names and folder hints.
++
++const RealMediaSeries = (() => {
++ const clean = value => String(value || '').replace(/[._]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '').trim();
++ const key = value => clean(value).normalize('NFKC').toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
++ const natural = (a, b) => String(a).localeCompare(String(b), undefined, {numeric:true, sensitivity:'base'});
++ const number = value => value !== '' && value !== null && value !== undefined && Number.isInteger(Number(value)) && Number(value)>=0 && Number(value)<=9999 ? Number(value) : null;
++ function episodeInfo(file) {
++  const parts=String(file.path||file.name||'').replace(/\\/g,'/').split('/').filter(Boolean);
++  const name=String(file.name||parts.at(-1)||'').replace(/\.[a-z0-9]{1,8}$/i,'');
++  const normalizedName=clean(name);
++  const episode=normalizedName.match(/\bS(\d{1,3})[ ._-]*E(\d{1,4})(?=\D|$)/i)||normalizedName.match(/\b(\d{1,3})x(\d{1,4})(?=\D|$)/i);
++  const namedSeason=normalizedName.match(/\b(?:season|series)[ -]*(\d{1,3})\b/i);
++  const namedEpisode=clean(name).match(/\b(?:episode|ep|e)[ -]*(\d{1,4})\b/i);
++  const seasonFolders=parts.slice(0,-1).map((part,index)=>({part:clean(part),index}));
++  const seasonFolder=seasonFolders.findLast(entry=>/\b(?:season|series|s)[ -]*\d{1,3}\b/i.test(entry.part)||/^specials$/i.test(entry.part));
++  const seasonMatch=seasonFolder?.part.match(/\b(?:season|series|s)[ -]*(\d{1,3})\b/i);
++  let season=episode?Number(episode[1]):namedSeason?Number(namedSeason[1]):seasonMatch?Number(seasonMatch[1]):seasonFolder&&/^specials$/i.test(seasonFolder.part)?0:null;
++  let ep=episode?Number(episode[2]):namedEpisode?Number(namedEpisode[1]):null;
++  let title=episode?clean(normalizedName.slice(0,episode.index)):namedSeason?clean(normalizedName.slice(0,namedSeason.index)):'';
++  if(!title&&seasonFolder){
++   const prefix=clean(seasonFolder.part.slice(0,seasonMatch?.index||0));
++   title=prefix||clean(parts[seasonFolder.index-1]);
++  }
++  if(!title){const parents=parts.slice(0,-1).filter(part=>! /^(?:series|shows|tv|television|media|videos|specials)$/i.test(clean(part))&&! /^(?:season|series|s)[ -]*\d+$/i.test(clean(part)));title=clean(parents.at(-1))||clean(name)}
++  const yearMatch=title.match(/(?:^|\s|\()((?:19|20)\d{2})(?:\)|$)/);
++  let year=yearMatch&&yearMatch.index>0?Number(yearMatch[1]):null;
++  title=clean(title.replace(/\s*\((?:19|20)\d{2}\)\s*$/,'').replace(/\s+(?:19|20)\d{2}\s*$/,''));
++  if(file.seriesTitle)title=clean(file.seriesTitle);
++  if(Object.hasOwn(file,'seriesSeason'))season=number(file.seriesSeason);
++  if(Object.hasOwn(file,'seriesEpisode'))ep=number(file.seriesEpisode);
++  if(Object.hasOwn(file,'seriesYear'))year=number(file.seriesYear);
++  return {title:title||'Unidentified series',year,season,episode:ep,identified:!!(episode||namedSeason||seasonFolder||file.seriesTitle),showId:key(title||'Unidentified series')+(year?'|'+year:'')};
++ }
++ function shows(files, settings={}) {
++  const groups=new Map();
++  for(const file of files){
++   if(file.seriesExcluded)continue;
++   const info=episodeInfo(file);
++   if(file.group!=='series'&&!(['movies','series'].includes(file.group)&&info.identified))continue;
++   if(!groups.has(info.showId))groups.set(info.showId,{id:info.showId,type:'series-show',name:info.title,year:info.year,episodes:[]});
++   groups.get(info.showId).episodes.push({...file,seriesInfo:info});
++  }
++  return [...groups.values()].map(show=>{
++   const prefs=settings[show.id]||{};
++   const fallback=show.episodes.find(file=>file.embeddedArtwork||file.onlineArtwork||file.localArtwork||file.manualArtwork);
++   return {...show,name:prefs.reference?.title||show.name,year:prefs.reference?.year||show.year,manualArtwork:prefs.customIcon||null,onlineArtwork:prefs.poster||null,localArtwork:fallback?.embeddedArtwork||fallback?.onlineArtwork||fallback?.localArtwork||fallback?.manualArtwork||null,seasonCount:new Set(show.episodes.map(file=>file.seriesInfo.season)).size};
++  }).sort((a,b)=>natural(a.name,b.name)||(a.year||0)-(b.year||0));
++ }
++ function seasons(show, settings={}) {
++  const groups=new Map();
++  for(const file of show.episodes){const season=file.seriesInfo.season;const id=season===null?'unknown':String(season);if(!groups.has(id))groups.set(id,{id,type:'series-season',season,name:season===null?'Other episodes':season===0?'Specials':'Series '+season,episodes:[],onlineArtwork:settings.seasons?.[id]||show.onlineArtwork,localArtwork:show.localArtwork});groups.get(id).episodes.push(file)}
++  return [...groups.values()].sort((a,b)=>(a.season??Infinity)-(b.season??Infinity));
++ }
++ function episodes(season) {return [...season.episodes].sort((a,b)=>(a.seriesInfo.episode??Infinity)-(b.seriesInfo.episode??Infinity)||natural(a.name,b.name)||natural(a.path,b.path));}
++ function episodeLabel(file) {
++  const info=file.seriesInfo||episodeInfo(file);
++  let title=file.manualTitle||file.metadataTitle||clean(String(file.name||'').replace(/\.[a-z0-9]{1,8}$/i,''))
++   .replace(/^.*?\b(?:s\d{1,3}\s*e\d{1,4}(?:e\d+)?|\d{1,3}x\d{1,4}|episode\s*\d{1,4})\b[ -]*/i,'')
++   .replace(/\b(?:1080p|2160p|720p|480p|bluray|webrip|web[- ]?dl|hdtv|x26[45]|h26[45]|hevc)\b.*$/i,'').trim();
++  if(info.episode===null)return title||file.name;
++  return 'Episode '+info.episode+(title?' — '+title:'');
++ }
++ function background(value={}, defaults={enabled:true,opacity:0.12}) {return {enabled:typeof value.backgroundEnabled==='boolean'?value.backgroundEnabled:defaults.enabled,opacity:Number.isFinite(Number(value.backgroundOpacity))?Math.max(0,Math.min(1,Number(value.backgroundOpacity))):defaults.opacity};}
++ return {episodeInfo,shows,seasons,episodes,episodeLabel,natural,background};
++})();
++
++if(typeof module!=='undefined')module.exports=RealMediaSeries;
++if(typeof window!=='undefined')window.RealMediaSeries=RealMediaSeries;
+--- /dev/null
++++ b/series-ui.js
+@@ -0,0 +1,94 @@
++'use strict';
++
++// Keep grouped navigation separate from file records so playlists, playback and existing Home pins still use file IDs.
++
++let seriesLocation={showId:null,seasonId:null},seriesScroll=new Map();
++let seriesSettings=Object.create(null),seriesAppearance={enabled:true,opacity:0.12};
++const seriesPending=new Map();let seriesReferencesBusy=false;
++function visibleSeriesShows(){return RealMediaSeries.shows(files.filter(file=>!isMediaHidden(file)||(includeHiddenSearch&&$('search').value.trim())),seriesSettings)}
++function currentSeriesShow(){return visibleSeriesShows().find(show=>show.id===seriesLocation.showId)}
++function seriesViewKey(){return (seriesLocation.showId||'all')+'\n'+(seriesLocation.seasonId??'all')}
++function navigateSeries(showId=null,seasonId=null){seriesScroll.set(seriesViewKey(),window.scrollY);seriesLocation={showId,seasonId};render();window.scrollTo(0,seriesScroll.get(seriesViewKey())||0)}
++function seriesItems(query){
++ const shows=visibleSeriesShows();
++ if(!seriesLocation.showId)return shows.filter(show=>(show.name+' '+(show.year||'')+' '+show.episodes.map(file=>RealMediaSeries.episodeLabel(file)+' '+file.name).join(' ')).toLowerCase().includes(query));
++ const show=shows.find(item=>item.id===seriesLocation.showId);if(!show)return [];
++ const seasons=RealMediaSeries.seasons(show,seriesSettings[show.id]);
++ if(seriesLocation.seasonId===null)return seasons.filter(season=>!query||(season.name+' '+season.episodes.map(file=>file.name).join(' ')).toLowerCase().includes(query));
++ const season=seasons.find(item=>item.id===seriesLocation.seasonId);
++ return season?RealMediaSeries.episodes(season).filter(file=>(RealMediaSeries.episodeLabel(file)+' '+file.name+' '+file.path).toLowerCase().includes(query)).map(file=>({...file,type:'file',seriesDisplayTitle:RealMediaSeries.episodeLabel(file)})):[];
++}
++
++// Paint only a background layer; opacity never reduces card or text readability.
++
++function renderSeriesNavigation(){
++ const controls=$('seriesNavigation'),backdrop=$('seriesBackdrop');
++ controls.hidden=tab!=='series';backdrop.hidden=true;backdrop.style.backgroundImage='none';
++ document.body.classList.toggle('series-page',tab==='series');
++ if(tab!=='series')return;
++ const shows=visibleSeriesShows(),show=shows.find(item=>item.id===seriesLocation.showId);
++ if(seriesLocation.showId&&!show){seriesLocation={showId:null,seasonId:null};}
++ const season=show&&RealMediaSeries.seasons(show,seriesSettings[show.id]).find(item=>item.id===seriesLocation.seasonId);
++ $('pageTitle').textContent=season?show.name+' — '+season.name:show?show.name:'Series';
++ controls.replaceChildren();
++ const button=(label,action)=>{const element=document.createElement('button');element.className='ghost';element.type='button';element.textContent=label;element.onclick=action;controls.appendChild(element)};
++ if(show){button('← All series',()=>navigateSeries());if(season)button('← '+show.name,()=>navigateSeries(show.id));button((seriesSettings[show.id]?.candidates?.length?'Choose artwork · ':'Artwork & background · ')+show.name,()=>seriesArtworkEditor(show));}
++ button('Series display settings',()=>seriesDisplayEditor());
++ if(shows.some(item=>seriesSettings[item.id]?.reference)){
++  const credit=document.createElement('small');credit.className='muted series-credit';credit.append('Artwork references: ');
++  for(const [index,source] of ['TVmaze','TMDB'].entries()){if(index)credit.append(' · ');const link=document.createElement('a');link.textContent=source;link.href=source==='TVmaze'?'https://www.tvmaze.com':'https://www.themoviedb.org';link.target='_blank';link.rel='noreferrer';credit.appendChild(link)}
++  controls.appendChild(credit);
++ }
++ if(show){
++  const prefs=seriesSettings[show.id]||{},settings=RealMediaSeries.background(prefs,seriesAppearance),image=prefs.backdrop||prefs.poster||show.localArtwork;
++  if(settings.enabled&&settings.opacity>0&&safeSeriesImage(image)){backdrop.style.backgroundImage=`url(${JSON.stringify(image)})`;backdrop.style.opacity=String(settings.opacity);backdrop.hidden=false;}
++ }
++ void queueSeriesReferences(shows);
++}
++function seriesCardSubtitle(item){if(item.type==='series-show'){const choices=seriesSettings[item.id]?.candidates?.length;return [item.year,item.seasonCount+' series',item.episodes.length+' episode'+(item.episodes.length===1?'':'s'),choices?choices+' artwork choices':null].filter(Boolean).join(' · ')}if(item.type==='series-season')return item.episodes.length+' episode'+(item.episodes.length===1?'':'s');return null}
++function seriesActions(id,kind,x,y){const show=kind==='series-show'?visibleSeriesShows().find(item=>item.id===id):currentSeriesShow();if(!show)return;showContextMenu([{label:'Open '+(kind==='series-show'?show.name:'series'),action:()=>kind==='series-show'?navigateSeries(show.id):navigateSeries(show.id,id)},{label:'Artwork & background…',action:()=>seriesArtworkEditor(show)},{label:'Find series artwork online…',action:()=>searchSeriesArtwork(show,true)}],x,y)}
++function safeSeriesImage(value){return typeof value==='string'&&(/^(?:https?:\/\/)/i.test(value)||/^data:image\/(?:jpeg|png|webp|gif|bmp);base64,/i.test(value))}
++async function saveSeriesSettings(id,partial){const next=Object.assign(Object.create(null),seriesSettings);next[id]={...(seriesSettings[id]||{}),...partial};seriesSettings=next;await savePreferences({seriesSettings})}
++
++// Show poster, year, provider and synopsis before the user accepts an uncertain identity.
++
++function chooseArtworkCandidates(candidates,onChoose,title='Choose series artwork'){
++ showModal(title,`<div class="artwork-candidates">${candidates.map((candidate,index)=>`<button type="button" class="artwork-candidate ghost" data-reference-index="${index}">${safeSeriesImage(candidate.poster)?`<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${escapeHTML(candidate.poster)}">`:'<span>▣</span>'}<span><strong>${escapeHTML(candidate.title)}</strong><small>${escapeHTML([candidate.year,candidate.source].filter(Boolean).join(' · '))}</small><span>${escapeHTML(String(candidate.description||'').slice(0,360))}</span></span></button>`).join('')}</div><p class="muted">Choose the correct title and release year. TVmaze data: CC BY-SA. TMDB artwork requires your API key.</p>`);
++ document.querySelectorAll('[data-reference-index]').forEach(button=>button.onclick=async()=>{button.disabled=true;try{await onChoose(candidates[Number(button.dataset.referenceIndex)]);closeAll();render();toast('Artwork selected')}catch(error){button.disabled=false;toast(error.message)}});
++}
++async function applySeriesReference(show,candidate,manual=false){
++ const revision=seriesSettings[show.id]?.referenceUpdatedAt;
++ let details={};try{details=await window.nativeMedia?.seriesArtworkDetails?.({source:candidate.source,id:candidate.id,tmdbKey:artworkPrefs.tmdbKey})||{}}catch{}
++ if(!details.backdrop&&candidate.alternate){try{const alternate=await window.nativeMedia?.seriesArtworkDetails?.({...candidate.alternate,tmdbKey:artworkPrefs.tmdbKey});details={...alternate,...details,backdrop:details.backdrop||alternate?.backdrop,seasons:{...alternate?.seasons,...details.seasons}}}catch{}}
++ if(!manual&&seriesSettings[show.id]?.referenceUpdatedAt!==revision)return;
++ await saveSeriesSettings(show.id,{referenceUpdatedAt:Date.now(),poster:candidate.poster,backdrop:details.backdrop||candidate.backdrop||null,seasons:details.seasons||{},reference:{source:candidate.source,id:candidate.id,title:candidate.title,year:candidate.year,url:candidate.url||''},description:candidate.description||'',candidates:[],checkedAt:Date.now(),warnings:[]});
++}
++async function searchSeriesArtwork(show,interactive=false,title=null,year=undefined){
++ const prefs=seriesSettings[show.id]||{};title=title||prefs.searchTitle||show.name;year=year===undefined?(prefs.searchYear??show.year):year;
++ if(!window.nativeMedia?.searchSeriesArtwork){if(interactive)toast('Online series artwork requires the desktop edition');return}
++ const result=await window.nativeMedia.searchSeriesArtwork({title,year,tmdbKey:artworkPrefs.tmdbKey});
++ if(!interactive&&seriesSettings[show.id]?.poster)return;
++ if(result.best&&!interactive){await applySeriesReference(show,result.best);return}
++ await saveSeriesSettings(show.id,{candidates:result.candidates||[],checkedAt:Date.now(),warnings:result.warnings||[]});
++ if(interactive){if(result.candidates?.length)chooseArtworkCandidates(result.candidates,candidate=>applySeriesReference(show,candidate,true));else toast(result.warnings?.join(' ')||'No plausible series artwork was found. Refine the title or year.');}
++}
++async function queueSeriesReferences(shows){
++ if(!artworkPrefs.online||!window.nativeMedia?.searchSeriesArtwork)return;
++ for(const show of shows){const prefs=seriesSettings[show.id]||{};if(!prefs.poster&&!prefs.candidates?.length&&(!prefs.checkedAt||Date.now()-prefs.checkedAt>604800000))seriesPending.set(show.id,show)}
++ if(seriesReferencesBusy)return;seriesReferencesBusy=true;
++ try{while(seriesPending.size){if(!artworkPrefs.online){seriesPending.clear();break}const [id,show]=seriesPending.entries().next().value;seriesPending.delete(id);if(seriesSettings[id]?.poster||seriesSettings[id]?.candidates?.length||Date.now()-(seriesSettings[id]?.checkedAt||0)<604800000)continue;try{await searchSeriesArtwork(show)}catch{await saveSeriesSettings(id,{checkedAt:Date.now(),warnings:['Artwork lookup failed. Use Find series artwork to retry.']})}if(tab==='series')render();await new Promise(resolve=>setTimeout(resolve,200))}}finally{seriesReferencesBusy=false}
++}
++
++// Main show icons and backgrounds are separate choices; changing one never overwrites the other.
++
++function seriesArtworkEditor(show){
++ const prefs=seriesSettings[show.id]||{},background=RealMediaSeries.background(prefs,seriesAppearance);
++ showModal(show.name+' — artwork & background',`<form class="form" id="seriesArtworkForm"><label>Custom main series icon<input name="icon" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label><label class="toggle"><input name="clearIcon" type="checkbox"> Remove custom icon and use the matched poster</label><label>Search title<input name="query" maxlength="300" required value="${escapeHTML(prefs.searchTitle||show.name)}"></label><label>First release year (optional)<input name="year" type="number" min="1800" max="2200" value="${Number(prefs.searchYear||show.year)||''}"></label><button id="seriesSearchArtwork" type="button" class="ghost">Find artwork in online databases</button>${prefs.candidates?.length?`<button id="seriesChooseArtwork" type="button" class="ghost">Choose from ${prefs.candidates.length} possible matches</button>`:''}<p class="muted">${escapeHTML(prefs.reference?[prefs.reference.title,prefs.reference.year,prefs.reference.source].filter(Boolean).join(' · '):'No show poster selected yet. An episode preview is used as a placeholder.')}</p><label class="toggle"><input name="backgroundEnabled" type="checkbox" ${background.enabled?'checked':''}> Show this series image as the screen background</label><label>Background opacity <output id="seriesOpacityValue">${Math.round(background.opacity*100)}%</output><input name="opacity" type="range" min="0" max="100" step="1" value="${Math.round(background.opacity*100)}"></label><label class="toggle"><input name="inherit" type="checkbox" ${!Object.hasOwn(prefs,'backgroundEnabled')&&!Object.hasOwn(prefs,'backgroundOpacity')?'checked':''}> Use global background settings</label><p class="muted">The background uses a show backdrop when available, otherwise the matched poster or an episode frame. Custom icons are fitted without cropping.</p><button type="submit" class="primary">Save artwork settings</button></form>`);
++ const form=$('seriesArtworkForm');form.elements.opacity.oninput=()=>{$('seriesOpacityValue').textContent=form.elements.opacity.value+'%';form.elements.inherit.checked=false};form.elements.backgroundEnabled.onchange=()=>{form.elements.inherit.checked=false};
++ $('seriesSearchArtwork').onclick=async()=>{const title=form.elements.query.value.trim(),year=Number(form.elements.year.value)||null;try{await saveArtworkForm();await searchSeriesArtwork(show,true,title,year)}catch(error){toast(error.message)}};
++ if($('seriesChooseArtwork'))$('seriesChooseArtwork').onclick=async()=>{try{await saveArtworkForm();chooseArtworkCandidates(seriesSettings[show.id].candidates,candidate=>applySeriesReference(show,candidate,true))}catch(error){toast(error.message)}};
++ async function saveArtworkForm(){const custom=await imageFromFile(form.elements.icon.files[0]);const next={...seriesSettings[show.id],searchTitle:form.elements.query.value.trim(),searchYear:Number(form.elements.year.value)||null};if(custom)next.customIcon=custom;else if(form.elements.clearIcon.checked)delete next.customIcon;if(form.elements.inherit.checked){delete next.backgroundEnabled;delete next.backgroundOpacity}else{next.backgroundEnabled=form.elements.backgroundEnabled.checked;next.backgroundOpacity=Number(form.elements.opacity.value)/100}seriesSettings=Object.assign(Object.create(null),seriesSettings,{[show.id]:next});await savePreferences({seriesSettings})}
++ form.onsubmit=async event=>{event.preventDefault();try{await saveArtworkForm();closeAll();render();toast('Series artwork settings saved')}catch(error){toast(error.message)}};
++}
++function seriesDisplayEditor(){showModal('Series display settings',`<form class="form" id="seriesDisplayForm"><label class="toggle"><input name="enabled" type="checkbox" ${seriesAppearance.enabled?'checked':''}> Show series backgrounds</label><label>Default background opacity <output id="seriesGlobalOpacity">${Math.round(seriesAppearance.opacity*100)}%</output><input name="opacity" type="range" min="0" max="100" value="${Math.round(seriesAppearance.opacity*100)}"></label><p class="muted">Applies when browsing a show's seasons or episodes. Individual series can override these defaults.</p><button class="primary" type="submit">Save</button></form>`);const form=$('seriesDisplayForm');form.elements.opacity.oninput=()=>{$('seriesGlobalOpacity').textContent=form.elements.opacity.value+'%'};form.onsubmit=async event=>{event.preventDefault();seriesAppearance={enabled:form.elements.enabled.checked,opacity:Number(form.elements.opacity.value)/100};await savePreferences({seriesAppearance});closeAll();render()}}
++function seriesGroupingEditor(item){const info=RealMediaSeries.episodeInfo(item);showModal('Edit series grouping',`<form class="form" id="seriesGroupingForm"><label class="toggle"><input name="grouped" type="checkbox" ${item.seriesExcluded?'':'checked'}> Group this file as a series episode (uncheck to keep it in Movies)</label><label>Main series name<input name="title" required maxlength="200" value="${escapeHTML(info.title)}"></label><label>Show release year (optional)<input name="year" type="number" min="1800" max="2200" value="${info.year||''}"></label><label>Series / season number (0 = specials, blank = Other episodes)<input name="season" type="number" min="0" max="9999" value="${info.season??''}"></label><label>Episode number (optional)<input name="episode" type="number" min="0" max="9999" value="${info.episode??''}"></label><p class="muted">Only this library record changes. The original file and filename remain untouched.</p><button type="submit" class="primary">Save grouping</button></form>`);$('seriesGroupingForm').onsubmit=async event=>{event.preventDefault();const form=event.target,fresh=await req(tx('files').get(item.id));if(!fresh)return;await put('files',{...fresh,group:form.elements.grouped.checked?'series':'movies',seriesExcluded:!form.elements.grouped.checked,seriesTitle:form.elements.title.value.trim(),seriesYear:Number(form.elements.year.value)||null,seriesSeason:form.elements.season.value===''?null:Number(form.elements.season.value),seriesEpisode:form.elements.episode.value===''?null:Number(form.elements.episode.value)});closeAll();await reload()}}
+--- /dev/null
++++ b/electron/series-artwork.cjs
+@@ -0,0 +1,68 @@
++'use strict';
++
++// Search supported public catalogues; automatic selection requires a unique exact title/year identity.
++
++const artwork = require('../media-artwork.js');
++const referenceName = value => String(value||'').normalize('NFKD').replace(/\p{M}/gu,'').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
++const imageURL = value => typeof value==='string' && /^https:\/\/(?:image\.tmdb\.org|(?:static\.)?tvmaze\.com|[a-z0-9.-]+\.tvmaze\.com)\//i.test(value) ? value : null;
++const tmdbImage = (value, size='w500') => typeof value==='string' && /^\/[a-z0-9/_-]+\.(?:jpg|png|webp)$/i.test(value) ? `https://image.tmdb.org/t/p/${size}${value}` : null;
++function score(title, year, candidate) {
++ const a=referenceName(title),names=[candidate.title,...candidate.aliases||[]].map(referenceName);
++ const b=names.find(name=>name===a)||names[0];
++ const tokens=new Set(a.split(' ')),other=new Set(b.split(' '));
++ const overlap=[...tokens].filter(token=>other.has(token)).length;
++ let result=a===b?100:Math.round(100*overlap/Math.max(tokens.size,other.size,1));
++ if(year&&candidate.year)result+=Number(year)===Number(candidate.year)?15:-Math.min(40,Math.abs(Number(year)-Number(candidate.year))*8);
++ return result;
++}
++function rankCandidates(title, year, candidates) {
++ const merged=[];
++ for(const candidate of [...candidates].sort((a,b)=>Number(b.source==='TMDB')-Number(a.source==='TMDB'))){
++  if(!candidate.poster)continue;
++  const duplicate=merged.find(item=>item.source!==candidate.source&&referenceName(item.title)===referenceName(candidate.title)&&item.year&&item.year===candidate.year);
++  if(duplicate){duplicate.backdrop ||= candidate.backdrop;duplicate.alternate={source:candidate.source,id:candidate.id};continue}
++  merged.push({...candidate,score:score(title,year,candidate)});
++ }
++ const ranked=merged.filter(item=>item.score>=40).sort((a,b)=>b.score-a.score||a.title.localeCompare(b.title)).slice(0,12);
++ const sameTitle=ranked.filter(item=>[item.title,...item.aliases||[]].some(name=>referenceName(title)===referenceName(name)));
++ const sameYear=year?sameTitle.filter(item=>Number(item.year)===Number(year)):[];
++ const exact=sameYear.length?sameYear:sameTitle.filter(item=>!year||!item.year||Math.abs(Number(year)-Number(item.year))<=1);
++ return {candidates:ranked,best:exact.length===1?exact[0]:null,ambiguous:exact.length>1};
++}
++function createSeriesArtwork(getJSON) {
++ async function search({title,year=null,tmdbKey=''}) {
++  if(typeof title!=='string'||!title.trim()||title.length>300)throw Error('Enter a series title between 1 and 300 characters.');
++  const query=artwork.lookupTitle(title,'series'),candidates=[],warnings=[];
++  if(!query)throw Error('Enter the main series name without episode numbers.');
++  const requests=[(async()=>{
++   try{const data=await getJSON('https://api.tvmaze.com/search/shows?q='+encodeURIComponent(query));for(const {show} of data){if(!show)continue;candidates.push({source:'TVmaze',id:show.id,title:show.name,year:show.premiered?.slice(0,4)||null,poster:imageURL(show.image?.original||show.image?.medium),backdrop:null,description:String(show.summary||'').replace(/<[^>]*>/g,''),url:show.url||''})}}
++   catch{warnings.push('TVmaze is unavailable.');}
++  })()];
++  if(tmdbKey)requests.push((async()=>{
++   try{const url=new URL('https://api.themoviedb.org/3/search/tv');url.searchParams.set('api_key',String(tmdbKey).slice(0,200));url.searchParams.set('query',query);url.searchParams.set('include_adult','false');const data=await getJSON(url);for(const show of data.results||[])candidates.push({source:'TMDB',id:show.id,title:show.name,aliases:[show.original_name].filter(Boolean),year:show.first_air_date?.slice(0,4)||null,poster:tmdbImage(show.poster_path),backdrop:tmdbImage(show.backdrop_path,'w1280'),description:show.overview||'',url:`https://www.themoviedb.org/tv/${show.id}`})}
++   catch{warnings.push('TMDB is unavailable or its API key was rejected.');}
++  })());
++  await Promise.all(requests);
++  return {...rankCandidates(query,year,candidates),warnings};
++ }
++ async function details({source,id,tmdbKey=''}) {
++  if(!Number.isSafeInteger(Number(id))||Number(id)<=0)throw Error('Invalid series reference ID.');
++  const seasons={};
++  if(source==='TVmaze'){
++   const results=await Promise.allSettled([getJSON(`https://api.tvmaze.com/shows/${Number(id)}/images`),getJSON(`https://api.tvmaze.com/shows/${Number(id)}/seasons`)]);
++   const images=results[0].status==='fulfilled'?results[0].value:[],seasonData=results[1].status==='fulfilled'?results[1].value:[];
++   for(const season of seasonData){const poster=imageURL(season.image?.original||season.image?.medium);if(poster)seasons[String(season.number)]=poster}
++   const background=images.filter(image=>image.type==='background').sort((a,b)=>Number(b.main)-Number(a.main))[0];
++   return {backdrop:imageURL(background?.resolutions?.original?.url||background?.resolutions?.medium?.url),seasons};
++  }
++  if(source==='TMDB'&&tmdbKey){
++   const url=new URL(`https://api.themoviedb.org/3/tv/${Number(id)}`);url.searchParams.set('api_key',String(tmdbKey).slice(0,200));const data=await getJSON(url);
++   for(const season of data.seasons||[]){const poster=tmdbImage(season.poster_path);if(poster)seasons[String(season.season_number)]=poster}
++   return {backdrop:tmdbImage(data.backdrop_path,'w1280'),seasons};
++  }
++  return {seasons};
++ }
++ return {search,details};
++}
++
++module.exports={createSeriesArtwork,rankCandidates,score};
+--- /dev/null
++++ b/tests/series.test.cjs
+@@ -0,0 +1,66 @@
++'use strict';
++
++// Cover ambiguous filenames, remakes and ordering without renaming files or changing episode identities.
++
++const test=require('node:test'),assert=require('node:assert/strict');
++const series=require('../series-utils.js');
++const {rankCandidates,createSeriesArtwork}=require('../electron/series-artwork.cjs');
++const file=(name,path=name)=>({id:path,name,path,group:'series'});
++
++test('common episode filenames and season folders yield the same show identity',()=>{
++ const samples=[file('Example.Show.S01E02.mkv'),file('Example_Show_1x03.mkv'),file('Episode 4.mp4','Example Show/Season 2/Episode 4.mp4')];
++ const infos=samples.map(series.episodeInfo);
++ assert.equal(new Set(infos.map(x=>x.showId)).size,1);
++ assert.deepEqual(infos.map(x=>[x.season,x.episode]),[[1,2],[1,3],[2,4]]);
++ const named=series.episodeInfo(file('Example.Show.Series.3.Episode.5.mp4'));
++ assert.equal(named.showId,infos[0].showId);assert.equal(named.season,3);assert.equal(named.episode,5);
++});
++test('shows sort by name; seasons and episodes sort numerically, with specials and unknowns retained',()=>{
++ const shows=series.shows([file('Zulu.S01E01.mkv'),file('Alpha.S10E10.mkv'),file('Alpha.S02E10.mkv'),file('Alpha.S02E02.mkv'),file('Alpha.S00E01.mkv'),{...file('unknown.mkv','Alpha/unknown.mkv'),seriesTitle:'Alpha',seriesSeason:null}]);
++ assert.deepEqual(shows.map(x=>x.name),['Alpha','Zulu']);
++ const seasons=series.seasons(shows[0]);
++ assert.deepEqual(seasons.map(x=>x.name),['Specials','Series 2','Series 10','Other episodes']);
++ assert.deepEqual(series.episodes(seasons[1]).map(x=>x.seriesInfo.episode),[2,10]);
++ assert.equal(series.episodeLabel(seasons[1].episodes[0]),'Episode 10');
++ assert.equal(series.episodeLabel(file('Alpha.S02E03.The.Arrival.1080p.mkv')),'Episode 3 — The Arrival');
++});
++test('remakes remain separate, explicit grouping overrides survive and original records are untouched',()=>{
++ const first=file('Example.Show.2005.S01E01.mkv'),second=file('Example.Show.2020.S01E01.mkv');
++ assert.equal(series.shows([first,second]).length,2);
++ const override={...first,seriesTitle:'Correct Show',seriesSeason:3,seriesEpisode:9,seriesYear:2010};
++ const info=series.episodeInfo(override);
++ assert.equal(info.title,'Correct Show');assert.equal(info.season,3);assert.equal(info.episode,9);
++ assert.equal(first.seriesTitle,undefined);
++ assert.equal(series.shows([{...first,seriesExcluded:true}]).length,0);
++});
++test('background controls clamp opacity and honour per-show disabled state',()=>{
++ assert.deepEqual(series.background(),{enabled:true,opacity:.12});
++ assert.deepEqual(series.background({backgroundEnabled:false,backgroundOpacity:3}),{enabled:false,opacity:1});
++ assert.deepEqual(series.background({}, {enabled:false,opacity:.2}),{enabled:false,opacity:.2});
++});
++test('different release years require selection, while duplicate providers for one show are merged',()=>{
++ const candidate=(source,id,year)=>({source,id,title:'Example Show',year,poster:'https://example.org/poster.jpg'});
++ assert.equal(rankCandidates('Example Show',null,[candidate('TVmaze',1,'2005'),candidate('TVmaze',2,'2020')]).best,null);
++ assert.equal(rankCandidates('Example Show',2020,[candidate('TVmaze',1,'2005'),candidate('TVmaze',2,'2020')]).best.id,2);
++ assert.equal(rankCandidates('Example Show',2005,[candidate('TVmaze',1,'2004'),candidate('TVmaze',2,'2005')]).best.id,2);
++ const merged=rankCandidates('Example Show',2020,[candidate('TVmaze',2,'2020'),candidate('TMDB',3,'2020')]);
++ assert.equal(merged.candidates.length,1);assert.equal(merged.best.source,'TMDB');assert.equal(merged.best.alternate.source,'TVmaze');
++});
++test('reference identity retains non-Latin titles and original-language aliases',()=>{
++ const result=rankCandidates('東京',null,[{source:'TVmaze',id:1,title:'東京',poster:'https://example.org/1.jpg'},{source:'TVmaze',id:2,title:'京都',poster:'https://example.org/2.jpg'}]);
++ assert.equal(result.best.id,1);
++ const translated=rankCandidates('La Casa de Papel',null,[{source:'TMDB',id:3,title:'Money Heist',aliases:['La Casa de Papel'],poster:'https://example.org/3.jpg'}]);
++ assert.equal(translated.best.id,3);
++});
++test('a failed provider leaves useful alternatives and candidate backgrounds available',async()=>{
++ const provider=createSeriesArtwork(async url=>{
++  if(String(url).includes('themoviedb'))throw Error('offline');
++  if(String(url).endsWith('/images'))return [{type:'background',main:true,resolutions:{original:{url:'https://static.tvmaze.com/backdrop.jpg'}}}];
++  if(String(url).endsWith('/seasons'))return [{number:2,image:{medium:'https://static.tvmaze.com/season2.jpg'}}];
++  return [{show:{id:42,name:'Example Show',premiered:'2020-01-01',image:{medium:'https://static.tvmaze.com/poster.jpg'}}}];
++ });
++ const result=await provider.search({title:'Example Show',year:2020,tmdbKey:'test'});
++ assert.equal(result.best.source,'TVmaze');assert.equal(result.warnings.length,1);
++ const details=await provider.details({source:'TVmaze',id:42});assert.match(details.backdrop,/backdrop/);assert.match(details.seasons['2'],/season2/);
++ await assert.rejects(provider.details({source:'TVmaze',id:'42/../secrets'}),/Invalid/);
++});
+--- /dev/null
++++ b/TEST_REPORT_v0.13.txt
+@@ -0,0 +1,28 @@
++Real Media Launcher 0.13 verification — 20 November 2026
++
++PASS npm run check: syntax checks plus 60 automated tests.
++PASS npm run test:desktop: real Windows/Electron, synthetic data and isolated profile.
++PASS show/season/episode hierarchy, natural season and episode order, visible episode numbers, Specials and unknown-season handling.
++PASS episode route through a stub native player handler; no actual episode/player was launched.
++PASS two plausible artwork candidates displayed and selected; source identity, backdrop and season posters retained.
++PASS custom main icon upload, contain styling and independence from online reference/background.
++PASS global and per-show background opacity, inherit and disabled states; cards remain fully opaque.
++PASS saved settings survive renderer reload, JSON export and JSON import.
++PASS concurrent preference writes retain both changes.
++PASS manual series name/year/season/episode overrides survive a simulated batched rescan.
++PASS live TVmaze sample lookup and retrieval of nine season posters.
++PASS TMDB/provider failures, duplicate identities, original-language aliases and non-Latin identity tests with fixtures.
++PASS isolated unpacked Windows x64 build; new series JS assets included.
++
++Manual follow-up:
++- Verify grouping against the actual media library, particularly unnamed or unusual season folders.
++- Correct an episode through right-click > Edit series grouping; uncheck grouping to keep a video in Movies.
++- Enable automatic online artwork in Appearance, or explicitly search from the show's Artwork & background controls.
++- Verify TMDB with a valid user API key; it was not exercised live.
++- Verify actual episode playback, remote/touch controls and final installer installation.
++- Backgrounds default to 12%; global/per-show controls allow 0–100% or off.
++
++No original media, production user profile, EVS account or database schema was changed by the tests.
++No real service playback or DRM/audio capability is asserted.
++Source snapshots/scoped rollback: .drm-tools/series-baseline and v0.12_to_v0.13.patch.
++No DOCX generated: required renderer unavailable; docs/DEV_LOG.md is authoritative.

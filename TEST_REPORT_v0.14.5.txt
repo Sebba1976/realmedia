@@ -1,0 +1,16 @@
+22 November 2026 — v0.14.5
+
+Scope: bottom-only native video controls, real click repair, mute feedback and saved subtitle start policy.
+
+Verification:
+- npm run check: 81 tests passed, including strict/compatible subtitle option handling.
+- node tests/overlay-photo-smoke.cjs: actual Windows clicks reproduced lost pause before the fix; pause/resume/mute/unmute passed after it. No centre controls, old video bar hidden during video/settings, covered launcher hidden, compact return restored video. Embedded subtitles start off when enabled, can be selected manually, reset off on the next file and preference survives restart. Existing photo/album/key, remote and foreground/taskbar checks passed.
+- node tests/player-smoke.cjs: native playback, six source channels/two output channels on this device, music grouping/search/manual edits, queue and missing-index cleanup passed. No physical surround certification.
+- npm run test:desktop: desktop/Series/launcher regressions passed.
+- Windows x64 unpacked build completed under .drm-tools/verification-v0145/build. Both CMD scripts remain unchanged.
+
+Not tested: physical touch, additional monitors/DPI/taskbar configurations, other GPUs/Windows versions, user's original movie or final installer deployment.
+
+Data: only an additive subtitlesOff player preference, default false for existing behaviour. No schema/dependency/runtime/credential changes or media edits. Earlier staged work preserved; no commit. Markdown development log updated; no DOCX generated.
+
+Rollback: reverse only reviewed 0.14.5 code/UI/test/doc/version hunks and this report, retaining older work, private configuration and all user data.

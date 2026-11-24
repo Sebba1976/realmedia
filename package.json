@@ -1,31 +1,102 @@
 {
-  "name":"real-media-launcher",
-  "productName":"Real Media Launcher",
-  "version":"0.3.0",
-  "private":true,
-  "description":"Full-screen media hub and Windows launcher",
-  "main":"electron/main.cjs",
-  "scripts":{
-    "postinstall":"node node_modules/electron/install.js",
-    "start":"electron .",
-    "drm:setup":"node scripts/setup-drm.cjs",
-    "drm:smoke":"node scripts/drm-smoke.cjs",
-    "build:windows":"electron-builder --win nsis portable --x64",
-    "build:windows:dir":"electron-builder --win dir --x64",
-    "check":"node --check app.js && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/drm.cjs && node --check scripts/setup-drm.cjs && node --check scripts/drm-tools.cjs && node --check scripts/after-sign.cjs && node --check scripts/drm-smoke.cjs && npm test",
-    "test":"node --test tests/*.test.cjs"
+  "name": "real-media-launcher",
+  "productName": "Real Media Launcher",
+  "version": "0.14.7",
+  "private": true,
+  "description": "Full-screen media hub and Windows launcher",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "version:next": "node scripts/bump-version.cjs",
+    "start": "electron .",
+    "postinstall": "node node_modules/ffmpeg-static/install.js",
+    "build:windows": "electron-builder --win nsis portable --x64",
+    "build:windows:dir": "electron-builder --win dir --x64",
+    "check": "node --check cursor-idle.js && node --check app.js && node --check media-artwork.js && node --check home-utils.js && node --check series-utils.js && node --check series-ui.js && node --check electron/series-artwork.cjs && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/windows-apps.cjs && node --check electron/media-preview.cjs && node --check electron/home-button.cjs && node --check electron/launch-session.cjs && node --check electron/remote-server.cjs && node --check electron/remote-tls.cjs && node --check remote-renderer.js && node --check remote/remote.js && node --check remote/sw.js && node --check electron/home-button-preload.cjs && node --check electron/home-button-ui.js && node --check library-index.js && node --check music-utils.js && node --check music-ui.js && node --check player-ui.js && node --check electron/player-controls.cjs && node --check electron/native-player.cjs && node --check electron/music-reference.cjs && node --check photo-ui.js && node --check electron/photo-source.cjs && node --check electron/player-overlay.cjs && node --check electron/player-overlay-ui.js && node --check electron/player-overlay-preload.cjs && node --check remote/mirror.js && node --check electron/remote-screen.cjs && npm test",
+    "test": "node --test tests/*.test.cjs",
+    "test:desktop": "node tests/desktop-smoke.cjs",
+    "setup:player": "node scripts/setup-player.cjs",
+    "prebuild:windows": "npm run setup:player",
+    "prebuild:windows:dir": "npm run setup:player"
   },
-  "devDependencies":{"electron":"github:castlabs/electron-releases#v44.9.3+wvcus","electron-builder":"^26.0.12"},
-  "build":{
-    "appId":"com.realapps.medialauncher",
-    "productName":"Real Media Launcher",
-    "directories":{"output":"dist"},
-    "files":["index.html","style.css","app.js","manifest.webmanifest","sw.js","icons/**/*","electron/**/*","package.json"],
-    "asar":true,
-    "electronDist":"node_modules/electron/dist",
-    "afterSign":"scripts/after-sign.cjs",
-    "win":{"icon":"icons/icon.ico","target":[{"target":"nsis","arch":["x64"]},{"target":"portable","arch":["x64"]}]},
-    "nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true,"artifactName":"Real-Media-Launcher-Setup-${version}.${ext}"},
-    "portable":{"artifactName":"Real-Media-Launcher-Portable-${version}.${ext}"}
+  "devDependencies": {
+    "electron": "^37.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.realapps.medialauncher",
+    "productName": "Real Media Launcher",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "style.css",
+      "app.js",
+      "home-utils.js",
+      "media-artwork.js",
+      "series-utils.js",
+      "series-ui.js",
+      "remote-renderer.js",
+      "remote/**/*",
+      "manifest.webmanifest",
+      "sw.js",
+      "icons/**/*",
+      "electron/**/*",
+      "package.json",
+      "music-utils.js",
+      "library-index.js",
+      "music-ui.js",
+      "player-ui.js",
+      "photo-ui.js",
+      "cursor-idle.js"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**",
+      "electron/launch-session.ps1",
+      "electron/video-host.ps1"
+    ],
+    "win": {
+      "icon": "icons/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Real-Media-Launcher-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Real-Media-Launcher-Portable-${version}.${ext}"
+    },
+    "extraResources": [
+      {
+        "from": "vendor/mpv",
+        "to": "mpv"
+      },
+      {
+        "from": "local-config",
+        "to": "defaults",
+        "filter": [
+          "tmdb.json"
+        ]
+      }
+    ]
+  },
+  "dependencies": {
+    "ffmpeg-static": "5.3.0",
+    "music-metadata": "^11.0.0"
   }
 }

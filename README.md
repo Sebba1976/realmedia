@@ -1,54 +1,162 @@
-# Real Media Launcher v0.3.0
+# Real Media Launcher v0.14.7
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
 
-## Automatic castLabs DRM setup
+## v0.14.7 — Media-folder manager and three-second cursor hiding
 
-The desktop runtime now uses castLabs Electron for Content Security (ECS), pinned to `v44.9.3+wvcus`, with EVS client `1.3.3`. It installs Widevine through the official Component Updater; the CDM is not bundled. Windows x64 and x64 Node.js 22.12 or newer are required. Internet access is required for downloads, component installation and EVS signing.
+Open **Menu → Media folders** to see connected source names, paths and indexed-item counts. **Add media folder** opens the folder picker; **Remove** shows an inline confirmation in this screen and never opens Explorer. Removing a source disconnects it and removes its indexed items and playlist/album/Home references. Original media files stay untouched; playlist/album records and unrelated sources remain. Re-adding a removed source scans it again. Folder changes are guarded while a scan or another folder operation is running.
 
-Close the launcher, then run this in the VS Code terminal:
+The video cursor now hides after **three seconds without mouse movement**, independently of the existing five-second menu fade. Moving the mouse restores it. Hiding applies over buttons/sliders too; playback telemetry, keyboard commands and a stationary pointer cannot keep restarting the timer. A scoped refresh clears the old hand cursor retained by non-activating Windows video surfaces without moving the system mouse. Browser video shares the same timer, and mpv uses a matching cursor timeout. Remote suppression and fullscreen/taskbar behaviour remain.
 
-```powershell
-npm run drm:setup
-```
+Verification: 83 tests plus disposable in-app folder-management and real Windows video/cursor smokes; cancel/removal/add, no picker on removal, untouched media, persistence and stale-reference/late-metadata cleanup; physical cursor hiding over a playback button at three seconds while menus remain visible, movement restoration, native playback/focus/taskbar/photo regressions; unpacked x64 build. Physical touch, other monitor/DPI/GPU configurations and final installed deployment remain untested. Restart with `RUN-DEVELOPMENT.cmd`, or rebuild your installed copy with `BUILD-WINDOWS.cmd`, to use 0.14.7. Both entry points remain unchanged.
 
-The script installs an isolated Python EVS client, installs the pinned ECS runtime, runs syntax and automated checks, and checks real Widevine EME capability in a hidden window using a separate test profile. Installations run without additional windows. If Python or Git is missing, it attempts installation with Windows Package Manager; managed PCs may require administrator assistance if policy blocks installation.
+## v0.14.6 — Hidden video cursor and remote screen navigation
 
-On first use, setup automatically starts creating a new castLabs EVS account. The official EVS client requests the required account details, password and email confirmation code directly in your terminal. **Do not send passwords in chat.** Saved accounts are reused on later runs to avoid duplicate signup. Use `--login` if you already have an account, or `--signup` to explicitly start signup even when local account configuration exists:
+The mouse cursor now disappears over video when the bottom controls fade after five seconds, or when remote commands hide them. Bottom-edge mouse movement/touch restores local controls and the cursor. The transparent video surface hides when another window gains focus; the cursor is unchanged elsewhere in Windows.
 
-```powershell
-npm run drm:setup -- --signup
-npm run drm:setup -- --login
-```
+**Remote arrows:** Up/Down/Left/Right highlight library cards, keep movement aligned with rows/columns, and scroll further rows into view. **OK** opens the selected item. A loaded but hidden video no longer consumes library navigation; arrows retain volume/seek controls while video is actually visible. Dialog controls remain navigable.
 
-If you have forgotten your password, run `npm run drm:setup -- --reset-password`. The official client sends a reset code to your registered email, then prompts privately for a new password, password confirmation and the email code. The old password is not required. If a reset code has already been requested, use `npm run drm:setup -- --confirm-reset` to finish without sending another code. Successful confirmation refreshes login tokens and setup continues to runtime signing. The remembered username comes from the local EVS configuration, not a hard-coded script value; keep that configuration to recover the existing account.
+**Mirror screen:** open the paired remote and tap **Mirror screen**. Tap an item in the fitted preview to select/open it; slide **two fingers** to scroll. Use **Remote controls** to close the view, or **Home** to return to the launcher. In-app video taps toggle pause without showing the TV controls. The preview covers the launcher, embedded website, displayed native video, or identified external app. External taps stay scoped to the tracked window; a covered/unavailable window returns an error.
 
-After authentication the script production-signs the development runtime and verifies its signature. It does not force new signatures when EVS considers the existing signature valid. For installation and checks without account interaction, use `npm run drm:setup -- --prepare-only`; that mode does not complete production signing. If setup is interrupted, rerun it. For a file-lock error, close the launcher and retry. Account confirmation or reset problems can be resolved using the official EVS account client in `.drm-tools/venv/Scripts/python.exe` and the EVS guide linked below; avoid creating duplicate accounts.
+The existing PIN and saved device pairing protect both previews and input. Previews are JPEGs refreshed on demand at up to roughly twice per second, capped at 1280 pixels wide, with no audio or recording. They are held in memory, excluded from the PWA cache, and stop updating when the view closes or the remote is backgrounded. Expired frames and frames belonging to a previous app cannot dispatch input. Protected streaming previews, physical phones/tablets and other display/DPI configurations remain manual checks.
 
-EVS stores account information and authorization tokens in `.drm-tools/evs/`, excluded from Git and packaged application files. The wrapper does not collect or record passwords. Treat the EVS configuration and cache as private files. Application data, existing streaming sessions and local library records use their existing locations. The smoke test uses `.drm-tools/smoke-profile/` and does not open the real launcher profile.
+Verification: 82 automated tests; paired launcher/remote integration with real preview images, arrow selection/scrolling, tap-to-open, browser-generated two-contact touch scrolling and revocation; actual Windows cursor flags during local/idle/remote playback; native button/focus/taskbar/photo regressions; tracked-window tap/scroll and Home-close regressions; phone/tablet PWA and discovery smoke; unpacked Windows build. Restart the launcher and reload the remote once to load 0.14.6. Existing media/settings/PINs are preserved, and both CMD entry points keep their existing workflow.
 
-After setup:
+## v0.14.5 — Bottom-only video controls and subtitle defaults
 
-```powershell
-npm start
-npm run build:windows
-```
+Video controls now appear only along the bottom. Real mouse/touch presses no longer lose play/pause clicks when playback telemetry updates the icon. Mute shows a crossed speaker and an **Unmute** label while active. The launcher header/library and old playback bar stay hidden behind native video; when browsing the library or playback settings, a small **Return to video** / **Stop** control replaces the old video bar. Music retains its existing controls. Five-second hiding and remote suppression remain.
 
-Both Windows build commands use the installed ECS distribution and run production VMP signing and verification after executable resource editing and Windows code signing, before generating deliverables. If authentication or VMP signing fails, the build fails; an unpacked intermediate may remain in `dist/`, but it is not a verified release. Run setup again to authenticate, then rebuild. VMP signing is separate from an Authenticode certificate; this change does not provide Windows publisher signing. Do not disable `signAndEditExecutable` or override the `afterSign` hook in DRM builds, because that would bypass the signing stage.
+Under **Menu → Playback quality & buffering**, enable **Start videos with subtitles off** and save. The preference applies to each newly started video, including queued videos, and survives restart/backup. You can still select subtitles manually during playback. Existing installations keep automatic subtitle selection until this option is enabled.
 
-At startup the app waits up to 30 seconds for Widevine before opening browser surfaces. If installation fails or times out, Home opens with a diagnostic and external launch modes remain available. A later restart retries component readiness. Stock Electron remains compatible with the startup helper, but lacks this DRM capability.
+Verification: 81 automated tests, native playback/music queue and desktop regression smokes, plus real Windows clicks for overlay pause/resume/mute/unmute and subtitle-bearing video checks. Physical touch and other display/DPI configurations remain untested. Restart with `RUN-DEVELOPMENT.cmd`, or rebuild the installed app with `BUILD-WINDOWS.cmd`, to load 0.14.5. Both entry points retain their existing workflow.
 
-### Playback verification
+## v0.14.4 — Transparent video controls, editable TMDB default and photo albums
 
-`npm run drm:smoke` checks a real ECS process, installed Widevine version and `com.widevine.alpha` EME capability. It does **not** request a DRM license or prove playback. For a reproducible VMP/playback test, open `https://castlabs.github.io/wv-vmp-lab/` using an **Inside launcher** shortcut, keep the UAT backend selected, choose **Load Content**, and inspect its VMP log. Record the reported VMP status and whether video/audio play. Then separately test the desired streaming service, Home (`Ctrl+Alt+H`) and Exit (`Ctrl+Alt+X`).
+**TMDB:** the supplied key is applied automatically in the desktop app when no key has been configured. Existing custom keys are preserved. Change it in **Menu → Appearance & colours → TMDB API key**; an explicitly cleared key stays cleared. Automatic online artwork remains governed by its existing checkbox. The private default is in ignored `local-config/tmdb.json` and copied into local builds under `resources/defaults`; it is not committed or included in library exports. A build containing this requested default necessarily contains the key in its resources. Importing an export with an omitted key now preserves the current key. A clean checkout without the private file still builds and permits entering a key manually.
 
-Widevine capability and VMP signing do not guarantee Netflix or another service will accept this client, resolve M7701-1003, allow its authentication flow, or provide any particular resolution or audio format. External normal mode remains the fallback for service restrictions. No service player scripts, user-agent strings, sandbox settings or DRM checks are modified.
+**Video controls:** simple white icons float over the full-size picture, with play/pause and ten-second skips in the centre and timeline, volume/mute, Launcher/Back, Next, Queue, audio/subtitles and quality settings at the bottom. There is no opaque full-width bar or space reserved below the picture. The five-second slide/fade-away behaviour and remote suppression remain; deliberate local input reveals controls again. Music/library controls remain available when the video is hidden. Space/Enter pause, arrows seek/change volume, M mutes and Escape returns to the library. The native video host and transparent controls do not take foreground focus, preventing a tap from activating a separate tool window and revealing the taskbar. Windows' own task switching remains unchanged.
 
-Sources: [castLabs runtime integration](https://github.com/castlabs/electron-releases), [components API](https://github.com/castlabs/electron-releases/blob/master/docs/api/components.md), [EVS account and signing guide](https://github.com/castlabs/electron-releases/wiki/EVS), [development signing and packaging FAQ](https://github.com/castlabs/electron-releases/wiki/FAQ).
+**Photos:** clicking an indexed image opens the in-app viewer. Originals are streamed through scoped local image URLs and fitted without cropping/stretching. Previous/next arrows and the caption hide after inactivity and reappear on touch or pointer movement; keyboard arrows navigate and Escape/Library returns to the launcher. Formats the browser cannot decode may use the existing Windows preview, with a visible notice. Physical decoding support depends on the format/installed Windows support.
 
-### Rollback
+Open **Photos → Albums → ＋ Photo album** to name an album and select pictures. Edit an album to add/remove pictures, or right-click a photo → **Photo albums…** to assign it to one or more albums. All photos remains available, and existing sorting/search applies within an album. Albums are saved/exported/imported as references; originals are not moved, copied, edited or deleted. Completed missing-file reconciliation also cleans album references. Remote Left/Right navigates an open photo; Back closes it and Home returns to the launcher.
 
-This work is on `feature/castlabs-drm-setup`; no commit is made automatically. Before opening the launcher with the newer Chromium runtime, back up its existing Electron user-data directory while the app is closed (or `RealMediaLauncherData` for portable use). Chromium may upgrade internal profile files even though the application's IndexedDB schema is unchanged. To return to the previous runtime, restore the pre-change tracked files from your Git checkpoint, then run `npm ci`. Preserve your application data and private `.drm-tools` account folder. If the new runtime has opened your real profile, use a copy of the pre-upgrade backup when testing an older runtime.
+Verification: 80 automated tests, native AV1/Opus video regression, real player/desktop smokes and a full-screen overlay/photo smoke passed. The integrated check verified a native video tap retained launcher foreground/fullscreen, bottom video pixels remained visible instead of the taskbar, transparent controls dispatched commands, remote use hid them, original images loaded at their expected sizes, photo next/previous/album persistence/export/import worked, stale album references were removed, and changed/cleared TMDB keys survived reloads. The included key was checked against TMDB's configuration endpoint (HTTP 200), without logging its value. Unpacked Windows x64 packaging includes the overlay/image modules and local default. Physical touch, additional display/DPI/taskbar configurations, less common image codecs and final installer deployment remain untested. Restart the launcher to use **0.14.4**; both CMD entry points retain their existing workflow.
+
+**v0.14.3:** removed the native outline, shadow and rounded corners around video playback. Restart the launcher to recreate the video window; playback settings and auto-hide controls are preserved.
+
+Each completed change advances the visible iteration once: `0.13.8 → 0.13.9 → 0.14.0 → 0.14.1`. Developers run `npm run version:next` once per change to synchronise the app label, package/lock versions, README heading and service-worker cache. Rebuilding or testing the same change keeps its existing number. Installer/portable filenames inherit the package version automatically.
+
+## v0.14.2 — Visible native video and disappearing playback controls
+
+The black-video/audio-only issue was caused by Electron's compositor child obscuring the embedded mpv window. The video now uses a plain native host with a private helper that suppresses only that host's unused compositor surface and keeps its mpv child visible. No codec, audio-layout, receiver or library settings are reset. Close and restart the development app with `RUN-DEVELOPMENT.cmd`, or rebuild/reinstall with `BUILD-WINDOWS.cmd`, to use this iteration; editing source does not update an already-running executable.
+
+The bottom playback bar **slides fully down after five seconds without local interaction**. Native video then expands into the space the bar occupied. Move the physical pointer into the bottom area, tap/touch the screen or use a local keyboard control to reveal it again; the five-second timer restarts. Native mouse/touch-compatible presses are observed only over this player's visible window, never consumed or recorded. Browser-only playback uses the same visual hide/reveal behaviour. Launcher/Back, Stop and the emergency keyboard paths remain available.
+
+Authenticated remote control hides the TV's bar immediately and remote commands/telemetry/queued transitions do not bring it back. A stationary pointer at the bottom also does not reveal it. Deliberate local mouse movement/touch takes over and reveals local controls again; the next remote command hides them. This affects visibility only, not PIN pairing or playback quality settings.
+
+Verification: 78 automated tests; native AV1 colour-bar video with six-channel Opus audio verified through actual desktop pixels (23/28 coloured sample positions); five-second hide and full-height resize; remote suppression; native click-to-reveal; shared-player and existing desktop regression smokes; unpacked Windows x64 build with the helper outside ASAR. Physical touchscreen hardware, your particular movie file, other GPU/driver combinations and installer deployment remain untested. The earlier player smoke measured audio/time but did not check composited pixels; the new test specifically guards against this regression. See `TEST_REPORT_v0.14.2.txt` and `docs/DEV_LOG.md` for evidence/rollback details. Both CMD scripts retain their existing workflow.
+
+## v0.14 music library, native playback and missing-file cleanup
+
+Run `RUN-DEVELOPMENT.cmd` to install/check the portable playback runtime and start the app. `BUILD-WINDOWS.cmd` installs it before producing the installer/portable EXEs. The first setup needs internet access and Windows' built-in `tar.exe`; later runs reuse the downloaded runtime. `npm run setup:player` is also available directly. No system codec pack or file-association changes are made. The pinned x64 mpv build is verified against its published SHA-256; binaries are ignored by Git and copied into installer resources. Upstream retains a limited number of builds, so a future clean installation may need a deliberate release/hash update if that pinned asset is removed. Copyright/licence files and source/build references accompany the runtime under `resources/mpv`.
+
+**Library cleanup:** every completed native incremental/full scan now removes indexed entries whose paths disappeared, including stale playlist, Home, hidden-file and ordering references. Source media are never deleted. Offline/unreadable folders and interrupted scans preserve existing entries; reconciliation waits for a complete traversal. Older scan checkpoints without complete membership information restart safely. Browser-folder scans follow the same completion rule. A scan sees a live filesystem, so changes during a scan may require the following sync to appear.
+
+**Music:** the default Music view groups by artist. Switch to Albums, Genres or All songs; open a group to see its songs. Play these songs and Shuffle operate on the current filtered group/search. Search matches song titles, artists, albums, genres, paths and playlist membership. Create empty artist/album entries with **＋ Artist / album**, then assign songs through **right-click song → Edit music tags / artist / album / genre**. Use the existing menu to create playlists; opening a playable playlist now starts its ordered queue. Original tags/files are never modified.
+
+Embedded artist/album/album-artist/genre/disc/track tags and artwork are read in the background, with a one-time tag refresh for older indexed songs. Manual library tags survive rescans and are included in JSON export/import along with created catalogue entries and playback settings. Unknown artists/albums/genres remain browseable rather than being guessed. **Find music metadata online** searches MusicBrainz by title and optional artist, displays possible recordings/albums/years and lets you choose. Searches are cached/coalesced and share a rate limiter with album-art searches. Existing automatic online-artwork preferences still apply; recording lookup is an explicit action. MusicBrainz data coverage and tag accuracy vary.
+
+**Shared player:** music and local video play inside the desktop launcher through an embedded mpv surface. The fixed bottom bar supplies Launcher/Back, previous/next, play/pause, Stop, timeline/seek, volume/mute, audio/subtitle tracks, Show video, **＋ Queue**, and quality/buffer settings. Add individual files or whole music groups to the queue, remove entries or jump to a selected entry, shuffle upcoming items, or play a complete playlist. The queue advances automatically and is session-only; playlists remain saved. Launcher/Back hides the video surface and preserves playback/browsing; Stop ends playback. Home (including remote Home) stops the in-app player before returning, without Alt+F4 on the launcher. Remote OK toggles pause, left/right seek and up/down change volume. Website/DRM launchers retain their existing supported playback paths.
+
+**Video/audio quality:** mpv uses its FFmpeg decoders and libplacebo/GPU renderer, attempts safe hardware decoding and falls back to software when appropriate. Local media are decoded directly, without a browser-only codec restriction or a quality-losing transcode. This is the selected free/open-source playback stack; external system codec packs are unnecessary for this path. Browser/PWA-only file playback remains limited by that browser's codecs.
+
+Under **Menu → Playback quality & buffering**, set a read-ahead target of **0–300 seconds** (default 15). Cache is limited to **256 MiB ahead / 32 MiB behind** to protect memory use. Initial/rebuffer waiting is at most 30 seconds and may end earlier at EOF/cache limits; the requested duration is a target, not a promise. Higher values can help irregular reads but cannot fix a sustained bandwidth/decoder bottleneck. Decoding runs in a separate process, metadata is queued, renderer telemetry is throttled to five updates/second, and indexing retains batched writes to keep navigation responsive. No real-library speedup or 4K throughput is claimed without measurement.
+
+The audio default follows Windows' preferred speaker layout. Select 5.1/7.1 with stereo fallback only for a compatible configured output, or explicitly choose stereo. Encoded HDMI passthrough is opt-in and receiver dependent. The bar reports **source channels and negotiated output channels separately**, cache time, decoder and dropped frames; a six-channel file downmixed to stereo is labelled accordingly. Channel telemetry is not a physical-speaker/Atmos certification, and no stereo upmix is labelled discrete surround. Verify Windows speaker layout, receiver support and per-speaker output on your hardware.
+
+Verification: **75 automated tests**, full existing Electron regression smoke with incremental deletion/paused/resumed/unavailable-root cases, and a real mpv/renderer smoke covering artist grouping, genre search, manual-tag preservation, reference cleanup, queue addition/automatic advance to music, pause/seek and buffering changes. A synthetic six-channel FLAC video decoded as **6 source channels → 2 stereo output channels** on this test machine, with **0 reported dropped frames** in the short sample; physical surround was not measured. An unpacked Windows x64 build includes the runtime/notices. Actual 5.1/7.1 receivers, encoded passthrough/Atmos, HDR/4K/H.265 performance, large/network libraries, physical remote input and final installer deployment still need hardware checks. Native runtime version was `mpv v0.42.0-191-gd11ffba25`, FFmpeg `N-129157-g9ced9e345`. Test artifacts are in `.drm-tools/player-verification` and `.drm-tools/verification-v014`.
+
+Playback references: [mpv manual](https://mpv.io/manual/master/), [Windows build/source recipes](https://github.com/zhongfly/mpv-winbuild), [MusicBrainz developer resources](https://musicbrainz.org/doc/Developer_Resources). Detailed verification and rollback notes are maintained in `docs/DEV_LOG.md` and `TEST_REPORT_v0.14.txt`.
+
+## Mobile remote control — 21 November 2026
+
+1. Restart the desktop launcher and open **Menu → Mobile remote control**. Set a four-digit PIN and enable remote control. It starts disabled until you enable it.
+2. Keep the launcher and remote device on the same trusted local network. Open the displayed **Setup** address on the phone/tablet/laptop, download the local certificate, and compare its SHA-256 fingerprint against the launcher. Install and trust it using the device's certificate settings. This is a one-time trust step per device/certificate; no system trust changes are made automatically. iPhone/iPad requires installing the downloaded profile and enabling full trust under General → About → Certificate Trust Settings. Android requires installing a CA certificate in its security/credentials settings; some managed devices disallow user certificates. On laptops, import it as a trusted root.
+3. Open the displayed **HTTPS Remote** address and enter the PIN. The remote remembers a random pairing token, not the PIN. Use the browser's **Install / Add to Home Screen** option. The in-page Install button appears where supported. A trusted HTTPS connection is required for PWA installation/service workers; bypassing a certificate warning is not a substitute for trusting it.
+4. Use **Find active launchers** to discover other enabled instances via the connected launcher. Each instance requires its own certificate trust and PIN. Browser pages cannot directly scan arbitrary LAN addresses; the first launcher must be opened using its displayed address. **Connect by address** is available when multicast is blocked. Device isolation, guest Wi-Fi and firewall rules can prevent discovery/connections. Default ports: TCP 9292 (HTTPS), TCP 9291 (certificate setup), UDP 49292 (local discovery). Allow the launcher on Windows Private networks if prompted; do not forward these ports to the internet.
+
+The remote has **Home, Back, arrows, OK**, and an optional **trackpad** with tap/click and two-finger scrolling. Launcher arrows use spatial focus navigation; Back closes an open panel or moves one Series level up. Embedded websites use browser history for Back. External browsers receive Alt+Left; other native apps receive Escape, so the exact Back behaviour depends on the app. External mouse/keyboard input targets the identified launched window. If Windows prevents focusing/input (for example an elevated app or a locked desktop), the remote reports the refusal rather than typing into an unrelated window.
+
+Remote **Home sends Alt+F4 to the tracked external app**, waits for its window to close, and restores the running launcher at its previous location. It closes an embedded site internally; it does not send Alt+F4 to the launcher itself. Save confirmations remain active and can be completed before retrying Home. Tray/background behaviour follows the opened app's normal close settings. Remote permission authorises only the fixed navigation/mouse commands, not arbitrary text, shell execution, file access or desktop streaming.
+
+Pairing survives browser reloads and launcher restarts. Clearing browser/site data, changing browser/origin (including a changed launcher IP), changing the PIN or revoking devices requires pairing again. Use the same remote address consistently. The PIN is salted and hashed; device credentials are random, stored only as hashes on the launcher, and have no automatic expiry. **Revoke all paired devices** or set a new PIN to remove access. Five incorrect/total pairing attempts per source in 15 minutes (20 across all sources) are allowed before temporary lockout; commands are rate-limited and cross-origin requests are denied. The four-digit PIN is intended for local pairing, not internet exposure.
+
+Remote credentials, certificate/private key and settings live separately in the desktop profile's `remote-control/remote-settings.json`; they are not included in library exports. Keep that file private. Network address changes or certificate expiry require **Refresh certificate** and trusting the new certificate on each device. Certificates last one year. Disabling remote stops its servers/discovery. No new dependencies or runtime/DRM changes were made. Both Windows CMD scripts continue to work unchanged.
+
+Verification: 72 automated tests; real TLS pairing/restart/revocation/origin/rate-limit tests; Chromium remote smoke at phone/tablet sizes with an installed service worker, saved pairing, trackpad/buttons and discovery of two enabled instances; disposable native windows with arrow input and Alt+F4; existing desktop regression smoke; unpacked x64 packaging. Native focus-transfer denial was reproduced and is handled visibly. Physical iOS/Android certificate trust, home-screen installation, real touch hardware, multi-PC firewall/network behaviour and streaming-player-specific controls still need device checks. Screenshots are under `.drm-tools/remote-verification`; tests do not use production profiles or launch installed services.
+
+Technical references: [secure contexts and service workers](https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API), [Windows input restrictions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput), [foreground window restrictions](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow).
+
+## Simple Windows scripts
+
+Double-click `BUILD-WINDOWS.cmd` to install dependencies from the lockfile, run `npm run check`, and build the Windows x64 installer and portable EXE. It opens `dist` on success and stops on errors. Close the running development app before building so dependency files are not locked. The first build requires internet access for dependencies and packaging tools.
+
+Double-click `RUN-DEVELOPMENT.cmd` to install dependencies if `node_modules` is missing and launch the app. Both scripts require Node.js/npm on PATH, work from their own folder, and keep the console open to show errors. Build output uses the version and settings in `package.json`; the scripts carry forward to future iterations and need changing only when the workflow changes. The build script reinstalls `node_modules`; neither script resets launcher settings or media.
+
+
+## v0.13 grouped series on 20 November 2026
+
+Open **Series** to browse **main show name → Series 1 / Series 2 / Series 3 → episodes**. Shows sort naturally by name, seasons numerically, and episodes by episode number. Episode cards lead with the number (for example, Episode 2 — The Arrival) instead of repeating a long filename that hides it. Use **All series** and the show-name back buttons to move up; in-session navigation keeps the scroll position for each level. The Home return button still returns to the same running launcher view.
+
+The hierarchy is derived from existing files without changing their paths or IDs. Supported hints include S01E02, 1x02, named Series/Season and Episode patterns, and Season 1/Series 1 folders. Specials are season 0; unresolved season numbers remain under Other episodes. Release years keep remakes apart when available. Existing indexed files can appear immediately; a full rescan is not required. A video incorrectly identified as a show can be corrected through **right-click file → Edit series grouping**. This records the show title/year, season and episode, or allows the file to stay in Movies; rescans preserve these overrides. Ambiguous filenames cannot always be inferred correctly.
+
+**Artwork & background** is available within a show or by right-clicking its main card. Automatic show lookup follows the existing **Appearance & colours → Automatically search online** setting. **Find artwork in online databases** runs an explicit search even when automatic lookup is off. TVmaze requires no key; TMDB uses the key already configured in Appearance. Searches combine providers where available, rank name/year matches, recognise original-language names from TMDB, prefer an exact year, and merge references to the same name/year across providers. Only one exact identity is applied automatically. Otherwise the card indicates available artwork choices, and the artwork editor opens a selection of posters, titles, years, providers and descriptions. You can refine the search title and first release year without renaming files. A provider failure does not discard useful results from the other provider.
+
+A selected reference supplies the main poster and, where available, a backdrop and season posters. The backdrop falls back to the show poster, then a local episode image. Custom **main series icons** are fitted without cropping and remain separate from the reference/background; choosing a new online match does not replace a custom icon. Reference credits are shown in the Series controls. Online descriptions, image coverage and season posters depend on the source catalogue and its access conditions.
+
+**Series display settings** controls the global background default. Backgrounds start at **12% opacity**, support **0–100%**, and can be turned off. Each show's artwork editor can inherit those defaults or override visibility/opacity. The background appears only while browsing that show's seasons/episodes; cards, text and controls stay fully opaque. At the top-level catalogue there is no single show background. The custom icon is not used to replace a separately selected online backdrop.
+
+Series references/custom icons/background controls are stored as additive preferences; explicit grouping lives on the file record. IndexedDB schema remains version 1, and both types of setting are included in the existing JSON export/import. File IDs, playlists, Home pins, hidden media, original files and player launch controls are preserved. Settings writes now merge atomically so background artwork updates do not overwrite simultaneous user changes.
+
+Verification: **60 automated tests** and the real Windows/Electron desktop smoke passed, including hierarchy navigation, episode playback routing (with a test handler), ambiguous choice selection, icon/background separation, opacity/off controls, reload and backup/import persistence, atomic preferences, and manual grouping across a simulated rescan. A live TVmaze lookup returned the intended show and **nine season posters**; TMDB success/failure paths were fixture-tested, not verified with a real user key. The unpacked Windows x64 packaging check uses `.drm-tools/verification-v013/build`; screenshots/results from the reusable desktop smoke remain under `.drm-tools/verification-v012`. Actual user libraries, unrecognised naming schemes, real episode-player playback, TMDB account access and installer installation still need manual checks.
+
+The work is on `feature/series-seasons-artwork`; earlier uncommitted work was preserved and no commit was made automatically. `v0.12_to_v0.13.patch` records this step separately from earlier edits. For rollback, review it, run `git apply --reverse --check v0.12_to_v0.13.patch`, then apply the reverse patch only if the check succeeds. Keep user data and source media. Optional saved show preferences can remain dormant in the older version. Pre-change source copies are also under the ignored `.drm-tools/series-baseline`. Development notes are maintained in `docs/DEV_LOG.md`; a new DOCX is not claimed because the required renderer is unavailable.
+
+Provider references: [TVmaze search, images and seasons](https://www.tvmaze.com/api), [TMDB show search](https://developer.themoviedb.org/reference/search-tv), [TMDB show images](https://developer.themoviedb.org/reference/tv-series-images).
+
+## v0.12 changes on 20 November 2026
+
+### Store apps and returning Home
+
+Edit Spotify's shortcut, choose **Installed Store app (survives updates)** and select Spotify from the installed-app list. The launcher saves its registered App User Model ID rather than a path containing a package version. Existing WindowsApps EXE shortcuts are resolved at launch when exactly one registered app matches the package family; ambiguous/missing registrations require the picker. EXE and LNK shortcuts, arguments and working directories remain available. A normal EXE that exits within four seconds is treated as a possible handoff rather than immediately refocusing the launcher; startup failures with nonzero exit codes are reported.
+
+**Menu → Home return button** sets the global screen edge and vertical position (0–100% of the available display height). The button is hidden until the pointer reaches the chosen edge at the configured height, or a finger touches the invisible 8-pixel edge zone. Touch reveals Home; tap Home separately to return. Each shortcut's editor can use that global setting, specify a custom position, or disable the button. One overlay is used at a time, on the display containing the pointer when the app is launched. Only the invisible edge activation zone intercepts input while collapsed. It retracts after leaving; the rest of the app remains interactive. The overlay uses the full display bounds and refreshes its non-activating top position so ordinary fullscreen windows can be covered without taking player focus. Home now requests a normal close of the opened app/file window before bringing the existing launcher forward, retaining its tab, search and scroll state. Embedded sites are closed inside the launcher. If the app displays a save/close confirmation, finish that confirmation and select Home again. The tracker identifies a launch by PID, executable, Store package, default file/protocol handler or filename in the player title; unrelated windows are not closed merely because they appear. If Windows cannot identify or close the target, the launcher reports this rather than force-killing processes. Closing a browser window also closes its tabs. Apps that minimise to the tray on Close may keep background processes; Home follows their normal close behaviour. Global Ctrl+Alt+H and Ctrl+Alt+X remain available. Exclusive fullscreen applications and Windows focus restrictions may prevent an overlay appearing above another app.
+
+### Thumbnails and references
+
+Photo/graphics extensions JPG, JPEG, PNG, WebP, GIF, BMP, TIF, TIFF, AVIF, HEIC, HEIF and ICO are discovered automatically and appear in **Photos** and **All files**. Preview support depends on Windows image handlers and the included FFmpeg decoder; unsupported or damaged files retain a fallback icon. The thumbnail represents the image itself, not an online reference.
+
+Videos receive a locally generated frame in the background. Artwork priority is manual image/frame, embedded cover, confident online artwork, then local preview. Right-click a video → **Choose video frame…**, enter a time in seconds, select **Preview frame**, then **Use this frame**. Source files are not modified. The automatic default is 10 seconds, falling back to the first frame for a short video; an explicit timestamp that cannot be decoded reports an error. Previews are scaled while preserving aspect ratio, cached under Electron userData/thumbnail-cache using file path/size/modification time/requested timestamp, and reused. Decoding is serialised with a 20-second per-attempt deadline and bounded output size. Manually chosen thumbnails, file-type images and photos use contain scaling to fit the card without stretching or cropping. If online image loading fails, a cached local preview is used when available.
+
+Online lookup remains optional under **Appearance & colours**. Movie searches still require your TMDB key; TV series can use TVmaze without a key. Searches remove episode/release suffixes and keep release year separate, with provider-request/result caching so episodes and album tracks can reuse references. Every queued item is processed, replacing the former first-20-item limit. Failed/empty matches are retried after a cooldown or with an explicit refresh. Right-click → **Find artwork online…** lets you correct the search title and year without renaming the file; **Media details** shows a matched title, year, description and source where available. Manual/embedded artwork takes precedence. Music continues to use MusicBrainz/Cover Art Archive. Ambiguous matches are not guessed.
+
+TVmaze data is provided with attribution under CC BY-SA: https://www.tvmaze.com/api. This product uses TMDB but is not endorsed or certified by TMDB. FFmpeg is supplied through ffmpeg-static 5.3.0; the packaged dependency includes its binary README and licence notices.
+
+### Indexing and hidden items
+
+Native discovery stats up to 32 entries concurrently, preserves deterministic traversal/checkpoints and reports progress every 1,000 files. Index updates are committed in batches of 250 and preserve the latest manual choices when background work overlaps a scan. Embedded metadata, decoding and online searches run after discovery, so file listings do not wait for them. Artwork queue progress appears in the header. Existing library entries are also queued for missing local previews on startup. Incremental scans retain unchanged artwork; source changes invalidate generated results. Slow disks, network locations, corrupt media and provider response times still affect completion.
+
+**Hidden items → Hidden files** restores media hidden from the library. **Hidden items → Hidden Shortcuts** lists shortcuts and playlists removed from Home; right-click → **Add to Home** restores them. The same screen is reachable through **Menu → Restore hidden shortcuts**. No separate hidden-shortcut list is required: existing saved shortcuts and Home pins recover previously removed entries automatically. **Delete shortcut** still removes the record.
+
+### Verification and development
+
+Run `npm run check` for syntax checks and 53 automated tests. `npm run test:desktop` uses synthetic media and an isolated profile under `.drm-tools/verification-v012`; it briefly displays the Home overlay, performs a public TVmaze sample lookup and lists registered apps but does not launch Spotify or modify the real library. It verifies distinct timestamp frames, photo previews, full/incremental discovery, renderer import, preservation of manual edits, hidden-shortcut restoration, fit styling, Store picker/settings and Home return. The synthetic local discovery benchmark is not a network-drive performance claim.
+
+An unpacked Windows build completed in the isolated verification output, including the FFmpeg binary and notices. Final NSIS/portable installer installation, actual Spotify playback, Store updates over time, touch/remote input, large real libraries/network shares and overlays above exclusive fullscreen games remain manual checks. Production streaming/DRM behaviour was not changed or revalidated.
+
+Development began with extensive pre-existing uncommitted v0.4–v0.11 work. Those files and settings were preserved. The new work is on **feature/store-apps-media-home**, with no automatic commit. Schema version remains 1; optional fields and preferences are additive. Backups include the Home button settings and media choices. Do not use a blanket Git restore/reset to roll back, as that would discard earlier uncommitted work; use your saved v0.11 source backup or reverse only this change's reviewed hunks. Source media and user profiles were not reset. The required DOCX renderer (LibreOffice) is unavailable; `docs/DEV_LOG.md` records this step for subsequent export.
+
+References: [Microsoft app identities](https://learn.microsoft.com/en-us/windows/configuration/store/find-aumid), [Electron thumbnails](https://www.electronjs.org/docs/latest/api/native-image), [TMDB search](https://developer.themoviedb.org/reference/search-movie), [TVmaze API](https://www.tvmaze.com/api), [FFmpeg dependency](https://github.com/eugeneware/ffmpeg-static).
 
 ## Build Windows setup + portable executables
 
@@ -59,17 +167,28 @@ Prerequisites: Windows 10/11 x64, Node.js LTS, npm, Internet access for initial 
 3. Open Terminal > New Terminal, then run:
 
    ```powershell
-   npm run drm:setup
+   npm install
    npm run check
    npm start              # Run/test the native desktop application
    npm run build:windows
    ```
 
 4. Look in `dist/` for:
-   - `Real-Media-Launcher-Setup-0.3.0.exe`
-   - `Real-Media-Launcher-Portable-0.3.0.exe`
+   - `Real-Media-Launcher-Setup-0.9.0.exe`
+   - `Real-Media-Launcher-Portable-0.9.0.exe`
 
 Use `npm start` to test the native app before packaging. Windows builds are **not bundled** in the project ZIP; they are generated by the build command.
+
+## Home Screen and context menus (v0.9)
+
+- Home contains only pinned shortcuts, media and playlists. Media scans never automatically pin discovered files.
+- Right-click an empty Home area to choose Manual, Alphabetical, Numerical or date sorting. There is no persistent sorting control or instruction panel on Home.
+- Right-click a tile to pin/unpin, edit or delete as applicable. No three-dot buttons are displayed. On keyboard, select a tile and press Shift+F10 or the Menu key.
+- Press and hold a tile for ~320 ms before dragging over the target tile and releasing. A floating preview follows the pointer. The order is saved in IndexedDB and backup exports.
+- Click the magnifying-glass search icon to reveal search.
+- Open Menu > Help & limitations and search within the Help articles to find detailed instructions.
+- Note: On touch devices the draggable tile surface reserves touch gestures; scroll from the spaces between tiles. Keyboard operation remains possible.
+
 
 ## Windows features
 
@@ -102,7 +221,7 @@ For installed Electron upgrades, the application retains its userData path and d
 
 ## Development status
 
-The DRM setup update passes JavaScript syntax checks and 15 automated tests covering launch modes, startup readiness/failure and signing boundaries. A real Windows ECS process installed Widevine 4.10.3112.0 and accepted a Widevine EME capability request. Windows directory packaging reached the production-signing hook and failed as expected without EVS authentication. Production signatures, completed installers, license acquisition, service playback and audio formats remain unverified. Antivirus and SmartScreen may warn about unsigned executables. This is a development build without a Windows publisher certificate.
+Source JavaScript syntax and six automated main-process launch-mode tests passed locally. These tests use Electron API mocks, not a real browser engine. Automated on-Windows integration tests and real Windows executable packaging have **not** been performed in this environment. The Electron and electron-builder dependencies must be downloaded on a machine with npm registry access. Antivirus and SmartScreen may warn about unsigned executables. This is an unsigned development build, not a production code-signed release.
 
 ## Shortcut launch-mode quick test (v0.3)
 
@@ -114,3 +233,46 @@ The DRM setup update passes JavaScript syntax checks and 15 automated tests cove
 6. Verify existing playlists, folders and preferences remain. For DRM sites such as Netflix, a separate streaming playback check is required.
 
 **Upgrading:** This release does not delete or reset the Electron app's userData or IndexedDB database. Keep the `RealMediaLauncherData` folder alongside a portable edition when replacing the EXE. The app's origin and database name are unchanged from v0.2.
+
+### Windows local applications and shortcuts (v0.4)
+From **+ Add shortcut**, choose **Local Windows application / shortcut**, then **Browse…** for an `.exe` or `.lnk` file (or enter an absolute Windows path). For `.exe` programs you can enter **Arguments** and an optional **Start in** directory separately, as you would in Windows shortcut properties.
+
+Example:
+- Program: `C:\Program Files\Example Player\player.exe`
+- Arguments: `--fullscreen --profile "Lounge Room"`
+- Start in: `C:\Program Files\Example Player`
+
+Do **not** surround the program path with quotes when using the separate fields. Arguments are parsed into an array and passed without a command shell. Quotes around argument values containing spaces are supported. Arguments must not repeat the program path.
+
+`.lnk` shortcuts use the target, arguments, and working directory already saved in the Windows shortcut. They cannot receive extra arguments in Real Media Launcher v0.4. These shortcuts are not process-monitored and may not return the launcher to foreground when closed. For a monitored process, select the target `.exe` and set its arguments here instead. Native programs themselves decide whether full-screen arguments are supported.
+
+This is a Windows Electron-only feature; ordinary browser/PWA mode cannot start local programs. Existing settings are not erased on upgrade.
+
+## v0.5 — Local Windows application Window Mode
+
+Edit a local application shortcut and choose **Window Mode**: Normal / Maximised / Full-screen / Kiosk. The target executable and command-line arguments remain separate. For Chrome installed apps such as `chrome_proxy.exe`, use **Full-screen** and remove `--start-fullscreen` from the arguments, for example:
+
+- **Program:** `C:\Program Files\Google\Chrome\Application\chrome_proxy.exe`
+- **Arguments:** `--profile-directory=Default --app-id=eppojlglocelodeimnohnlnionkobfln`
+- **Window Mode:** `Full-screen (maximise then F11)`
+
+The included PowerShell helper (`electron/window-mode.ps1`) snapshots visible top-level windows immediately before launch, waits for a new window belonging to the application, maximises it, and optionally sends F11 if Windows grants focus. It then monitors the window itself to restore the launcher when the window closes. Kiosk mode appends `--kiosk` for Chrome/Edge executables and also makes a best-effort F11 request. **Windows focus policies and individual applications can prevent full-screen requests.** In particular, Chrome PWA app windows may ignore F11 or kiosk switches. If Chrome reuses an existing window or the process has a different name, automatic detection may fail. The helper does not require elevation, but does rely on Windows PowerShell and user32.dll. The Windows executable and helper have not been run in this Linux environment.
+
+## v0.6 — Scrollbar appearance
+Scrollbar thumbs and tracks are hidden in the launcher and embedded sites. Scrolling itself remains available. Chrome, Chrome Proxy and Edge executable shortcuts receive `--hide-scrollbars` automatically. The flag is best-effort: it may be ignored for an already-running Chrome profile or installed PWA, and does not affect non-Chromium native programs or browser links opened through the system default browser. For reliable CSS control of a given webpage, choose **Inside launcher** where site DRM/login policies permit.
+
+## v0.10 — Embedded metadata, online artwork, file-type icons
+
+- **Menu → Refresh metadata & artwork** revisits previously indexed media. Native Windows edition uses the `music-metadata` package to read supported title, album, artist, year, and embedded artwork tags, without modifying files. Not all video containers or tag formats provide artwork/title information.
+- Artwork order: **manually selected** image → **embedded** artwork → **confident online match** → **custom generic image for the file extension** → **generic extension glyph**. Right-click a library/media tile (or use Shift+F10 when focused) to change its thumbnail, restore automatic artwork, edit display title, or request an online lookup. Existing manual artwork is not overwritten during scanning.
+- **Menu → Appearance & colours** now contains the file-type glyph editor, a file-type image picker, an **Add file type** field (with group assignment), and an optional online artwork checkbox. These settings apply to the media library and any pinned media tiles on Home; media files are never automatically pinned.
+- Online matches are **disabled by default**. For films and series, enter your own [TMDB API key](https://www.themoviedb.org/settings/api) in Appearance. For music with tagged album and artist, the desktop helper uses MusicBrainz and Cover Art Archive. Only title/artist/album/year search metadata is sent, not filenames with full local paths or folder locations. TMDB API usage follows TMDB terms. This product uses the TMDB API but is not endorsed or certified by TMDB.
+- Matching is conservative (normalised exact title and, where available, a compatible year). If no reliable result appears, the generic file-type artwork remains. Cover Art Archive items may have missing or unavailable images. Automatic lookup is limited to the first 20 newly indexed files per scan batch to avoid unrestricted calls. Individual lookup is available from the item's context menu.
+- A TMDB API key is stored locally in IndexedDB but **excluded from exported JSON backups**. Re-enter it after restoring an export. Do not publish a source package containing credentials.
+- Metadata reading and automated online lookups are currently available in the **Electron desktop edition**. The PWA retains the manual thumbnail picker, generic icons and metadata already saved in the index, but cannot invoke native metadata services or online providers. Online image URLs depend on connectivity, hosting policies and content-provider rights.
+- Install dependencies with `npm install` before running. `music-metadata` is an additional runtime dependency. Build and run `npm run check`, then `npm run build:windows`. Real-world Windows launch, remote drive access, provider networking and playback require testing on the target computer.
+
+### v0.11 hidden files and manual ordering
+Right-click media in Movies / Series / Music / All files and choose **Hide from library**. The file stays indexed but disappears from regular sections, including Home. Choose **Hidden items** in the navigation to inspect or restore hidden records. Open Search and enable **Include hidden** to include them in searches outside Home. Hidden identities are saved across incremental and full indexing, and included in backups. If a file is moved or renamed its path-derived ID changes.
+
+To reorder tiles, click and drag on desktop, or hold and drag on touchscreens. Reordering switches the current list to Manual ordering. Use the background right-click menu to apply other sorts. Changes persist through restarts.

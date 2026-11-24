@@ -30,3 +30,130 @@ main{padding-top:39px}.heading{position:relative;min-height:74px;margin-bottom:2
 .home-btn:hover{background:#6a83f9}
 .remote-open #syncStatus,.remote-open #syncBtn,.remote-open #searchBtn,.remote-open #addBtn,.remote-open #menuBtn{display:none}
 .remote-open nav,.remote-open main{visibility:hidden}
+
+/* v0.4: local application selector. */
+.file-path-row{display:flex;gap:8px;align-items:center}.file-path-row input{min-width:0;flex:1}.file-path-row button{flex-shrink:0}
+
+/* v0.6: Keep wheel, keyboard, touchpad and touch scrolling; conceal scrollbar tracks. */
+* { scrollbar-width: none !important; }
+*::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
+
+/* v0.7: theme variables apply to the original layout without replacing its components. */
+:root{--theme-background:#0c1018;--theme-header:#151b27;--theme-panel:#1a2331;--theme-tile:#25334a;--theme-text:#edf1fa;--theme-muted:#a7b6cb;--theme-accent:#8297ff}
+body{background:var(--theme-background)!important;color:var(--theme-text)}
+header{background:var(--theme-header)!important;color:var(--theme-text)}
+nav{background:var(--theme-background)}nav button{color:var(--theme-muted)}
+nav button.active{background:var(--theme-accent);color:var(--theme-background)}
+nav button:hover:not(.active){background:var(--theme-panel);color:var(--theme-text)}
+.heading p,.status,.brand small,.tile p,.muted,.empty{color:var(--theme-muted)}
+.drawer,.modal{background:var(--theme-panel);color:var(--theme-text);border-color:var(--theme-muted)}
+.drawer>button,.modal h2{color:var(--theme-text)}
+.drawer>button:hover{background:var(--theme-tile)}.drawer hr{border-color:var(--theme-muted)}
+.ghost,.icon-btn,.search-panel{background:var(--theme-panel);color:var(--theme-text)}
+.primary,.home-btn,.add-icon,.brand-mark{background:var(--theme-accent);color:var(--theme-background)}
+input,select,.search-panel input,.playlistFiles{background:var(--theme-header);color:var(--theme-text);border-color:var(--theme-muted)}
+.form label{color:var(--theme-text)}
+.tile .art{background:var(--tile-override,var(--theme-tile));border-color:var(--theme-muted)}
+.tile h3{color:var(--theme-text)}.tile:hover .art,.tile:focus-visible .art{box-shadow:0 0 0 2px var(--theme-accent),0 14px 30px #0006}
+.version-label{font-size:13px;color:var(--theme-accent);font-weight:700;margin:0 0 12px;letter-spacing:.02em}
+.drawerHead h2{margin:0 0 4px}.color-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.color-grid label{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.color-grid input[type=color],.color-row input[type=color]{width:58px;min-width:58px;height:43px;padding:3px;cursor:pointer}
+.color-row{display:flex;align-items:center;gap:12px}.color-row .color-checkbox{display:flex;flex-direction:row;align-items:center;gap:8px}
+.color-checkbox input{width:auto!important}
+@media(max-width:430px){.color-grid{grid-template-columns:1fr}}
+
+/* v0.8: curated Home and hold-to-reorder without altering the tile design. */
+.sort-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-8px 0 22px;color:var(--theme-muted);font-size:13px}
+.sort-controls select{padding:9px 12px;min-width:190px;max-width:100%}
+.tile{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.tile.drag-ready{opacity:.63;transform:scale(.96)!important;outline:2px dashed var(--theme-accent);outline-offset:3px;z-index:1}
+.tile.drag-target .art{box-shadow:0 0 0 3px var(--theme-accent),0 12px 30px #0008!important}
+.tile .edit{z-index:2}
+@media(max-width:650px){.sort-controls{margin-top:0;gap:8px}.sort-controls small{flex-basis:100%}}
+
+/* v0.9: clean Home layout, native-like context menus and operational drag preview. */
+.sort-controls{display:none!important}
+.heading{margin-bottom:14px;min-height:auto}
+.heading p{display:none!important}
+.tile .edit{display:none!important}
+.tile{touch-action:none;cursor:default}
+.tile.drag-ready{opacity:.3;outline:none;transform:none!important}
+.drag-ghost{position:fixed!important;z-index:99!important;pointer-events:none!important;opacity:.9!important;transform:scale(1.04);filter:drop-shadow(0 14px 18px #0009)}
+.drag-ghost .art{border:2px solid var(--theme-accent)}
+.context-menu{position:fixed;z-index:100;background:var(--theme-panel);color:var(--theme-text);border:1px solid var(--theme-muted);box-shadow:0 15px 35px #0009;border-radius:11px;padding:6px;min-width:210px;max-width:min(300px,94vw)}
+.context-menu button{background:transparent;color:inherit;display:block;width:100%;padding:10px 12px;text-align:left;border:0;border-radius:7px;font-size:13px}
+.context-menu button:hover,.context-menu button:focus-visible,.context-menu button.selected{background:var(--theme-tile)}
+.context-menu hr{border:0;border-top:1px solid var(--theme-muted);opacity:.35;margin:4px 7px}
+.help input[type=search]{width:100%;margin:8px 0 14px}
+.help-topic{border-bottom:1px solid var(--theme-muted);padding:8px 0}
+.help-topic h3{font-size:15px;margin:3px 0}.help-topic p{margin:4px 0 12px}
+
+.search-icon{display:block;width:23px;height:23px}
+
+/* v0.10: metadata artwork retains existing rounded tile styling. */
+.filetype-editor{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:10px;max-height:230px;overflow:auto}.filetype-editor label{display:flex;flex-direction:row;align-items:center;justify-content:space-between}.filetype-editor input{width:50px;min-width:0;text-align:center}.appearance-artwork{display:grid;gap:12px;border-top:1px solid var(--theme-muted);padding-top:15px}.artwork-switch{display:flex!important;flex-direction:row;align-items:center;gap:10px}.artwork-switch input{width:auto!important}.art img{padding:0;object-fit:cover}.tile[data-kind="shortcut"] .art img{object-fit:contain;padding:17px}
+
+/* v0.11: library visibility and reliable pointer-driven drag operations. */
+.hidden-search-toggle{display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;color:var(--theme-muted)}
+.hidden-search-toggle input{width:auto;accent-color:var(--theme-accent)}
+.tile{touch-action:none;-webkit-user-drag:none}
+.tile.drag-ready{opacity:.25;cursor:grabbing!important}
+.drag-ghost{pointer-events:none;will-change:left,top}
+
+/* Fit user-selected artwork and photos without cropping or distortion. */
+
+.art img.fit-artwork{object-fit:contain;padding:0}
+.hidden-sections{display:flex;gap:10px;margin-bottom:20px}.hidden-sections .active{outline:2px solid var(--theme-accent)}
+.frame-preview{width:100%;max-height:260px;object-fit:contain;background:#10141d;border-radius:10px}
+
+/* Keep show backgrounds on their own faint layer; navigation and cards remain fully opaque. */
+
+.series-backdrop{position:fixed;inset:145px 0 0;z-index:0;pointer-events:none;background-size:cover;background-position:center;opacity:.12}
+body.series-page main,body.series-page header,body.series-page nav{position:relative;z-index:1}
+.series-navigation{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px}
+.tile[data-kind="series-show"] .art img,.tile[data-kind="series-season"] .art img{object-fit:contain}
+
+/* Candidate cards expose show identity, year and provider before an uncertain match is accepted. */
+
+.artwork-candidates{display:grid;gap:12px}
+.artwork-candidate{display:flex;align-items:flex-start;gap:14px;text-align:left;width:100%;white-space:normal}
+.artwork-candidate>img{width:85px;height:125px;object-fit:contain;flex-shrink:0}
+.artwork-candidate>span{display:grid;gap:8px;font-size:13px;line-height:1.5}
+.artwork-candidate small{color:var(--theme-muted)}
+.series-credit{align-self:center;margin-left:auto}.series-credit a{color:inherit}
+
+/* Fit user-selected artwork and photos without cropping or distortion. */
+
+.art img.fit-artwork{object-fit:contain;padding:0}
+.hidden-sections{display:flex;gap:10px;margin-bottom:20px}.hidden-sections .active{outline:2px solid var(--theme-accent)}
+.frame-preview{width:100%;max-height:260px;object-fit:contain;background:#10141d;border-radius:10px}
+/* Keep shared playback controls in a reserved bottom strip, separate from native video. */
+
+#playerBar{position:fixed;bottom:0;left:0;right:0;height:132px;z-index:1000;background:var(--panel,#1a2331);border-top:1px solid var(--accent,#8297ff);padding:8px 14px;box-sizing:border-box;overflow:auto}body.has-player{padding-bottom:144px}.player-main,.player-seek{display:flex;align-items:center;gap:9px;margin-bottom:6px}.player-main button{white-space:nowrap;padding:8px 12px;min-height:36px}.player-main strong{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.player-seek #playerSeek{flex:1;min-width:90px}.player-seek #playerVolume{width:90px}.player-seek select{max-width:170px}.player-seek input{accent-color:var(--accent,#8297ff)}#playerAudioInfo{display:block;font-size:11px;color:var(--muted,#a7b6cb)}#browserMedia{position:fixed;inset:0 0 132px;width:100%;height:calc(100% - 132px);object-fit:contain;background:black;z-index:999}#musicNavigation{display:flex;flex-wrap:wrap;gap:8px}.tile[data-kind^="music-"] .art img{object-fit:contain}#musicReferenceResults{display:grid;gap:8px}@media(max-width:900px){.player-main{flex-wrap:wrap}.player-main strong{min-width:100px}.player-seek{flex-wrap:wrap}#playerBar{font-size:12px}.player-main button{padding:5px 7px}}
+/* Controls slide away instead of leaving a permanent strip beneath native video. */
+
+#playerBar{transition:transform .2s ease;will-change:transform}#playerBar.controls-hidden{transform:translateY(105%);pointer-events:none}body.has-player.player-controls-hidden{padding-bottom:0}body.player-controls-hidden #browserMedia{bottom:0;height:100%}@media(prefers-reduced-motion:reduce){#playerBar{transition:none}}
+/* Native video keeps a full-size surface; controls float in a separate transparent window. */
+
+body.native-video-active #playerBar{visibility:hidden;pointer-events:none}body.native-video-active{padding-bottom:0}body.native-video-active main,body.native-video-active header,body.native-video-active nav{visibility:hidden;pointer-events:none}
+
+/* Only the floating bottom overlay controls video; browsing keeps a small return button. */
+
+body.native-video-session #playerBar{display:none}body.native-video-session{padding-bottom:0}#videoReturn{position:fixed;right:20px;bottom:20px;display:flex;gap:8px;z-index:4}#videoReturn button{border-radius:24px;background:#101827aa;color:white;padding:12px 18px}#videoReturn button:hover{background:#26344ddd}
+
+/* Image viewing fits originals without cropping and reveals arrows only during interaction. */
+
+#photoViewer{position:fixed;inset:0;z-index:2500;background:#000;display:grid;place-items:center}#photoImage{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}#photoViewer button{position:absolute;z-index:1;border:0;border-radius:50%;width:56px;height:56px;font-size:32px;background:rgba(0,0,0,.28);color:white;cursor:pointer;transition:opacity .2s}#photoViewer button:focus-visible{outline:2px solid white}#photoPrevious{left:18px;top:calc(50% - 28px)}#photoNext{right:18px;top:calc(50% - 28px)}#photoViewer #photoClose{left:18px;top:18px;width:auto;padding:0 18px;border-radius:20px;font-size:17px}#photoCaption{position:absolute;bottom:20px;max-width:85%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:white;text-shadow:0 1px 6px black;transition:opacity .2s}#photoViewer.photo-controls-hidden button,#photoViewer.photo-controls-hidden #photoCaption{opacity:0;pointer-events:none}#photoViewer button:disabled{opacity:.25}
+/* Constrain the image itself to the viewport so large originals cannot expand a grid row. */
+
+#photoImage{position:absolute;inset:0;display:block;min-width:0;min-height:0}
+#photoViewer.photo-controls-hidden button:disabled{opacity:0}
+
+/* Browser video follows the same local cursor and remote selection feedback. */
+
+body.browser-video-cursor-hidden #browserMedia,body.browser-video-cursor-hidden #playerBar,body.browser-video-cursor-hidden #playerBar *{cursor:none!important}.tile.remote-selected,.tile:focus-visible{outline:3px solid var(--accent,#8297ff);outline-offset:3px}
+
+/* Media sources stay readable on TV and touch layouts; removal is confirmed within each row. */
+
+.media-folder-list{display:grid;gap:12px}.media-folder-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid #43516b;border-radius:12px;padding:14px}.media-folder-row p{margin:6px 0;overflow-wrap:anywhere}.media-folder-row small{color:var(--theme-muted,#a0aec1)}.folder-remove-confirm{grid-column:1/-1}.folder-remove-confirm button{margin-right:8px}

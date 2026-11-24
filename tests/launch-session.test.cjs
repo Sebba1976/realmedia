@@ -1,0 +1,41 @@
+'use strict';
+
+// Verify the private helper protocol handles split output, close retries and startup failure.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {EventEmitter} = require('node:events');
+const {createLaunchSession} = require('../electron/launch-session.cjs');
+
+test('launch-session sends structured identity and waits for native close results', async () => {
+  const child = new EventEmitter(), writes = [];
+  child.stdout = new EventEmitter(); child.stdin = new EventEmitter();
+  let response = 'PENDING', killed = false;
+  child.kill = () => {killed = true;};
+  child.stdin.write = line => {
+    writes.push(line);
+    if (line === 'CLOSE\n') queueMicrotask(() => {child.stdout.emit('data', response.slice(0, 2)); child.stdout.emit('data', response.slice(2) + '\n');});
+    if(line==='INFO\n')queueMicrotask(()=>child.stdout.emit('data','WINDOW {"handle":123,"width":800,"height":600}\n'));
+  };
+  const session = await createLaunchSession({launcherPid: 12, target: {file: 'C:\\A folder\\A "name".mp4'}, spawn: (executable, args, options) => {
+    assert.equal(executable, 'powershell.exe'); assert.equal(options.shell, false);
+    assert.ok(args.includes('12')); assert.ok(args.some(arg => arg.endsWith('launch-session.ps1')));
+    queueMicrotask(() => {child.stdout.emit('data', 'REA'); child.stdout.emit('data', 'DY\r\n');});
+    return child;
+  }});
+  session.arm(123);
+  assert.equal(JSON.parse(writes[0]).pid, 123);
+  assert.equal(JSON.parse(writes[0]).file, 'C:\\A folder\\A "name".mp4');
+  assert.equal(await session.close(), 'PENDING');
+  assert.deepEqual(await session.describe(),{handle:123,width:800,height:600});
+  assert.equal(killed, false);
+  response = 'CLOSED'; assert.equal(await session.close(), 'CLOSED');
+  session.stop(); assert.equal(killed, true);
+});
+
+test('a missing native helper degrades safely without blocking the launch', async () => {
+  const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stdin = new EventEmitter();
+  let killed = false; child.kill = () => {killed = true;};
+  const result = await createLaunchSession({launcherPid: 12, spawn: () => {queueMicrotask(() => child.emit('error', Error('Unavailable'))); return child;}});
+  assert.equal(result, null); assert.equal(killed, true);
+});

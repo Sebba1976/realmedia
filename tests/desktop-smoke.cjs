@@ -1,0 +1,141 @@
+'use strict';
+
+// Exercise real Windows previews and renderer controls using synthetic files and an isolated profile.
+// The edge button is displayed briefly; installed streaming services are never launched by this test.
+
+if(!process.versions.electron){
+ const {spawn}=require('node:child_process');const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
+ const child=spawn(require('electron'),[__filename],{env,stdio:'inherit',windowsHide:true});
+ child.on('error',error=>{console.error(error.message);process.exitCode=1});
+ child.on('exit',code=>{process.exitCode=code===0?0:1});
+}else{
+const electron=require('electron');
+const {app,BrowserWindow,ipcMain,nativeImage}=electron;
+const fs=require('node:fs/promises'),path=require('node:path'),Module=require('node:module'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..');
+const work=path.join(root,'.drm-tools/verification-v012');
+require('node:fs').mkdirSync(work,{recursive:true});
+app.setPath('userData',path.join(work,'profile'));
+const errors=[];
+class HiddenWindow extends BrowserWindow{show(){} showInactive(){} focus(){}}
+const timer=setTimeout(()=>{console.error('Smoke test deadline');app.exit(1)},90000);
+app.whenReady().then(async()=>{
+ const filename=path.join(root,'electron/main.cjs');
+ const mod=new Module(filename,module);mod.filename=filename;mod.paths=Module._nodeModulePaths(path.dirname(filename));
+ const originalRequire=mod.require.bind(mod);
+ mod.require=id=>id==='electron'?{...electron,protocol:{registerSchemesAsPrivileged(){},handle(){}},BrowserWindow:HiddenWindow,powerMonitor:{getSystemIdleTime:()=>0},app:{getPath:()=>path.join(work,'profile'),whenReady:()=>({then(){}}),on(){}}}:originalRequire(id);
+ mod._compile((await fs.readFile(filename,'utf8'))+'\nmodule.exports={scanFolder,lookupArtwork,showReturnButton,restore,attachWindow(win){mainWindow=win},getOverlay(){return homeOverlay},seriesArtwork};',filename);
+ const native=mod.exports;
+ const {createPreview}=require('../electron/media-preview.cjs');
+ const {listStoreApps}=require('../electron/windows-apps.cjs');
+ const apps=await listStoreApps();assert.ok(apps.length>0);
+ const spotify=apps.find(a=>/spotify/i.test(a.Name));
+ const {execFile}=require('node:child_process');
+ const run=(file,args)=>new Promise((resolve,reject)=>execFile(file,args,{windowsHide:true,timeout:30000},error=>error?reject(error):resolve()));
+ const ffmpeg=require('ffmpeg-static');
+ const media=path.join(work,'media');await fs.mkdir(media,{recursive:true});
+ const video=path.join(media,'Example.Movie.2020.mp4');
+ await run(ffmpeg,['-hide_banner','-loglevel','error','-y','-f','lavfi','-i','testsrc=duration=3:size=320x180:rate=5','-pix_fmt','yuv420p',video]);
+ const first=await createPreview(video,path.join(work,'cache'),nativeImage,0.2);
+ const second=await createPreview(video,path.join(work,'cache'),nativeImage,1.8);
+ assert.notEqual(first.artwork,second.artwork);
+ assert.equal((await createPreview(video,path.join(work,'cache'),nativeImage,1.8)).artwork,second.artwork);
+ const photo=path.join(media,'Photo.jpg');await fs.writeFile(photo,nativeImage.createFromDataURL(first.artwork).toJPEG(80));
+ const photoResult=await createPreview(photo,path.join(work,'cache'),nativeImage);
+ assert.ok(photoResult.artwork.startsWith('data:image/jpeg;base64,'));
+ const scan=await native.scanFolder({id:'fixture',path:media,full:true});
+ assert.equal(scan.items.length,2);assert.equal(scan.complete,true);
+ const bench=path.join(work,'scan-fixture');await fs.mkdir(bench,{recursive:true});await Promise.all(Array.from({length:1000},(_,i)=>fs.writeFile(path.join(bench,'file'+i+'.mp4'),'')));const began=Date.now();const benchmark=await native.scanFolder({id:'benchmark',path:bench,full:true});assert.equal(benchmark.items.length,1000);const scanMilliseconds=Date.now()-began;
+ const incremental=await native.scanFolder({id:'fixture',path:media,lastSync:Date.now()+5000});
+ assert.equal(incremental.items.length,0);
+ await fs.unlink(photo);const deletionScan=await native.scanFolder({id:'fixture',path:media,lastSync:Date.now()+5000});assert.equal(deletionScan.reconciled,true);assert.equal(deletionScan.items.length,0);assert.deepEqual(deletionScan.allPaths,['Example.Movie.2020.mp4']);await fs.writeFile(photo,nativeImage.createFromDataURL(first.artwork).toJPEG(80));
+ const pausedScan=await native.scanFolder({id:'paused-membership',path:media,background:true});assert.equal(pausedScan.complete,false);assert.equal(pausedScan.reconciled,false);
+ const resumedScan=await native.scanFolder({id:'paused-membership',path:media,background:false});assert.equal(resumedScan.complete,true);assert.equal(resumedScan.allPaths.length,2);
+ await assert.rejects(native.scanFolder({id:'unavailable',path:path.join(media,'missing-root')}));
+ ipcMain.handle('app:tmdb-default',()=> '');ipcMain.handle('home-button:settings',()=>({}));ipcMain.handle('shortcut:home',()=>native.restore());
+ ipcMain.handle('home-button:hover',(event,value)=>{const overlay=native.getOverlay();if(event.sender===overlay?.webContents)overlay.edgeShape(value)});
+ ipcMain.handle('app:store-list',()=>apps);
+ const played=[];
+ ipcMain.handle('media:open',(_,directory,relative)=>{played.push(relative);return true});
+ ipcMain.handle('player:configure',(_,value)=>value);ipcMain.handle('player:command',()=>true);ipcMain.handle('player:play',(_,value)=>{played.push(value.relative);return true});
+ ipcMain.handle('media:series-search',(_,query)=>query.title==='Example Show'?Promise.resolve({best:null,candidates:[{source:'TVmaze',id:90001,title:'Example Show',year:'2005',poster:first.artwork,description:'First original show'},{source:'TVmaze',id:90002,title:'Example Show',year:'2020',poster:second.artwork,description:'Later adaptation'}]}):native.seriesArtwork.search(query));
+ ipcMain.handle('media:series-details',(_,query)=>query.id>=90000?Promise.resolve({backdrop:second.artwork,seasons:{'1':first.artwork,'2':second.artwork}}):native.seriesArtwork.details(query));
+ ipcMain.handle('folder:scan',(_,options)=>native.scanFolder(options));
+ ipcMain.handle('media:metadata',()=>({}));
+ ipcMain.handle('media:preview',(_,directory,relative,seconds)=>/^(Example\.Show\.|Zulu\.S)/.test(relative)?{artwork:first.artwork,seconds:Number(seconds)||0}:createPreview(path.join(directory,relative),path.join(work,'cache'),nativeImage,seconds));
+ const win=new HiddenWindow({show:false,width:1280,height:900,webPreferences:{preload:path.join(root,'electron/preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,backgroundThrottling:false,offscreen:true}});
+ native.attachWindow(win);
+ win.webContents.on('console-message',(_event,_level,message)=>{if(/Uncaught|TypeError|ReferenceError|SyntaxError/.test(message))errors.push(message)});
+ await win.loadFile(path.join(root,'index.html'));
+ await win.webContents.executeJavaScript(`(async()=>{while(!db)await new Promise(r=>setTimeout(r,10));await put('shortcuts',{id:'one',name:'Pinned',kind:'web',url:'https://example.org'});await put('shortcuts',{id:'two',name:'Removed app',kind:'web',url:'https://example.org'});homePins=['shortcut:one'];await savePreferences({homePins});await put('folders',{id:'media',nativePath:${JSON.stringify(media)},name:'Fixture'});await put('files',{id:'photo',folderId:'media',name:'Photo.jpg',path:'Photo.jpg',group:'photos',manualArtwork:${JSON.stringify(first.artwork)},hidden:true,metadataChecked:true});await reload();tab='hidden';hiddenSection='shortcuts';render();if(document.querySelectorAll('.tile').length!==1||!document.querySelector('.tile').textContent.includes('Removed app'))throw Error('Hidden shortcut view failed');await setHomePinned('shortcut','two',true);if(listItems().length!==0)throw Error('Restored shortcut remains hidden');hiddenSection='files';render();if(listItems().length!==1)throw Error('Hidden file view failed');const fit=getComputedStyle(document.querySelector('.art img')).objectFit;if(fit!=='contain')throw Error('Manual thumbnail crops');shortcutEditor({id:'store',name:'Store test',kind:'store',appId:${JSON.stringify(apps[0].AppID)},url:'store',homeButton:{enabled:true,edge:'left',offset:25}});await new Promise(r=>setTimeout(r,200));if(document.querySelector('#storeAppId').value!==${JSON.stringify(apps[0].AppID)})throw Error('Store picker does not select saved ID');if(document.querySelector('[name=homeButtonMode]').value!=='custom')throw Error('Home override not restored');closeAll();homeButtonEditor();if(!document.querySelector('#homeButtonForm'))throw Error('Global Home settings failed');closeAll();tab='hidden';render();return true})()`);
+ await new Promise(resolve=>setTimeout(resolve,150));
+ await fs.writeFile(path.join(work,'hidden-files.png'),(await win.webContents.capturePage()).toPNG());
+ await win.webContents.executeJavaScript(`shortcutEditor({name:'Spotify',kind:'store',appId:${JSON.stringify(spotify?.AppID||apps[0].AppID)},homeButton:{enabled:true,edge:'left',offset:25}})`);
+ await new Promise(r=>setTimeout(r,250));
+ await fs.writeFile(path.join(work,'shortcut-editor.png'),(await win.webContents.capturePage()).toPNG());
+ native.showReturnButton({edge:'left',offset:25});const overlay=native.getOverlay();
+ await new Promise(resolve=>overlay.webContents.isLoading()?overlay.webContents.once('did-finish-load',resolve):resolve());
+ BrowserWindow.prototype.showInactive.call(overlay);
+ overlay.edgeShape(true);await overlay.webContents.executeJavaScript('document.querySelector("button").focus();document.querySelector("button").dispatchEvent(new MouseEvent("mouseenter"))');
+ await new Promise(r=>setTimeout(r,600));
+ await fs.writeFile(path.join(work,'home-button.png'),(await overlay.webContents.capturePage()).toPNG());
+ await overlay.webContents.executeJavaScript('document.querySelector("button").click()');
+ assert.equal(overlay.isVisible(),false);
+ assert.equal(await win.webContents.executeJavaScript('tab'),'hidden');
+ assert.deepEqual(errors,[]);
+ const reference=await native.lookupArtwork({title:'The Office S02E03 1080p',group:'series',year:2005});assert.equal(reference.confident,true);
+ const realSeriesDetails=await native.seriesArtwork.details({source:reference.source,id:reference.id});
+ await win.webContents.executeJavaScript(`(async()=>{await put('files',{id:'race',modified:1,manualArtwork:'latest',manualTitle:'User choice'});await putMany('files',[{id:'race',modified:1,manualArtwork:'stale',manualTitle:'Old choice'}]);const row=await req(tx('files').get('race'));if(row.manualArtwork!=='latest'||row.manualTitle!=='User choice')throw Error('Scan overwrote user changes');await del('files','race');await syncNativeFolder({id:'native-smoke',nativePath:${JSON.stringify(media)},name:'Smoke folder'});const found=await getAll('files');if(found.filter(x=>x.folderId==='native-smoke').length!==2)throw Error('Renderer scan import failed');return true})()`);
+ await win.webContents.executeJavaScript(`(async()=>{
+ seriesSettings=Object.create(null);seriesAppearance={enabled:true,opacity:.12};await savePreferences({seriesSettings,seriesAppearance});
+ const rows=['Example.Show.2005.S01E10.mkv','Example.Show.2005.S01E02.mkv','Example.Show.2005.S02E01.mkv','Zulu.S01E01.mkv'];
+ for(const name of rows)await put('files',{id:'series:'+name,folderId:'media',name,path:name,group:'series',metadataChecked:true});
+ await reload();tab='series';navigateSeries();
+ if(listItems().map(item=>item.name).join('|')!=='Example Show|Zulu')throw Error('Series catalogue grouping failed');
+ const show=listItems()[0];await activateCard(show.id,'series-show');
+ if(listItems().map(item=>item.name).join('|')!=='Series 1|Series 2')throw Error('Season screen failed');
+ await activateCard('1','series-season');
+ if(displayName(listItems()[0])!=='Episode 2')throw Error('Episode labels hide the episode number');
+ if(listItems()[0].seriesInfo.episode!==2||listItems()[1].seriesInfo.episode!==10)throw Error('Episode order failed');
+ await activateCard(listItems()[0].id,'file');
+ seriesArtworkEditor(show);await document.querySelector('#seriesSearchArtwork').onclick();
+ if(document.querySelectorAll('[data-reference-index]').length!==2)throw Error('Ambiguous candidates are not selectable');
+ await document.querySelector('[data-reference-index="0"]').onclick();
+ if(seriesSettings[show.id].reference.id!==90001||seriesSettings[show.id].seasons['2']!==${JSON.stringify(second.artwork)})throw Error('Selected reference was not saved');
+ seriesArtworkEditor(show);let form=document.querySelector('#seriesArtworkForm');form.elements.inherit.checked=false;form.elements.opacity.value='35';form.elements.backgroundEnabled.checked=true;await form.onsubmit({preventDefault(){}});
+ if(document.querySelector('#seriesBackdrop').hidden||document.querySelector('#seriesBackdrop').style.opacity!=='0.35')throw Error('Per-show background opacity failed');
+ if(getComputedStyle(document.querySelector('.tile')).opacity!=='1')throw Error('Background opacity faded the cards');
+ seriesArtworkEditor(show);form=document.querySelector('#seriesArtworkForm');form.elements.inherit.checked=true;await form.onsubmit({preventDefault(){}});
+ seriesDisplayEditor();form=document.querySelector('#seriesDisplayForm');form.elements.enabled.checked=false;await form.onsubmit({preventDefault(){}});
+ if(!document.querySelector('#seriesBackdrop').hidden)throw Error('Global background off failed');
+ seriesDisplayEditor();form=document.querySelector('#seriesDisplayForm');form.elements.enabled.checked=true;form.elements.opacity.value='18';await form.onsubmit({preventDefault(){}});
+ if(document.querySelector('#seriesBackdrop').style.opacity!=='0.18')throw Error('Global background opacity failed');
+ seriesArtworkEditor(show);form=document.querySelector('#seriesArtworkForm');const bytes=await(await fetch(${JSON.stringify(first.artwork)})).arrayBuffer();const input=new DataTransfer();input.items.add(new File([bytes],'show-icon.jpg',{type:'image/jpeg'}));form.elements.icon.files=input.files;await form.onsubmit({preventDefault(){}});
+ navigateSeries();if(!listItems()[0].manualArtwork)throw Error('Custom main show icon failed');
+ if(!seriesSettings[show.id].reference||!seriesSettings[show.id].backdrop)throw Error('Custom icon replaced background reference');
+ navigateSeries(show.id,'1');window.scrollTo(0,0);return true;
+ })()`);
+ assert.ok(played.at(-1).includes('S01E02'));
+ await new Promise(resolve=>setTimeout(resolve,180));
+ await fs.writeFile(path.join(work,'series-episodes.png'),(await win.webContents.capturePage()).toPNG());
+ await win.webContents.executeJavaScript('navigateSeries(seriesLocation.showId)');await new Promise(resolve=>setTimeout(resolve,180));
+ await fs.writeFile(path.join(work,'series-seasons.png'),(await win.webContents.capturePage()).toPNG());
+ await win.webContents.executeJavaScript('navigateSeries()');await new Promise(resolve=>setTimeout(resolve,180));
+ await fs.writeFile(path.join(work,'series-shows.png'),(await win.webContents.capturePage()).toPNG());
+ const reloadFinished=new Promise(resolve=>win.webContents.once('did-finish-load',resolve));win.webContents.reload();await reloadFinished;
+ await win.webContents.executeJavaScript(`(async()=>{
+ while(!db)await new Promise(resolve=>setTimeout(resolve,10));
+ const saved=await req(tx('prefs').get('settings'));while(seriesAppearance.opacity!==saved.seriesAppearance.opacity)await new Promise(resolve=>setTimeout(resolve,10));
+ const id=Object.keys(seriesSettings).find(key=>seriesSettings[key].customIcon);if(!id||seriesAppearance.opacity!==.18)throw Error('Series settings did not survive reload');
+ await Promise.all([savePreferences({seriesConcurrencyA:1}),savePreferences({seriesConcurrencyB:2})]);const merged=await req(tx('prefs').get('settings'));if(merged.seriesConcurrencyA!==1||merged.seriesConcurrencyB!==2)throw Error('Concurrent settings writes lost data');
+ const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;let exported;URL.createObjectURL=blob=>{exported=blob;return 'blob:series-smoke'};HTMLAnchorElement.prototype.click=()=>{};
+ try{await exportJSON();const backup=JSON.parse(await exported.text());if(!backup.prefs.seriesSettings[id].customIcon||backup.prefs.seriesAppearance.opacity!==.18)throw Error('Series backup omits settings');const originalConfirm=window.confirm;window.confirm=()=>true;try{seriesSettings=Object.create(null);seriesAppearance={enabled:false,opacity:0};await importJSON(new File([JSON.stringify({format:backup.format,prefs:{seriesSettings:backup.prefs.seriesSettings,seriesAppearance:backup.prefs.seriesAppearance}})],'series-backup.json',{type:'application/json'}));if(!seriesSettings[id].customIcon||seriesAppearance.opacity!==.18)throw Error('Series settings import failed')}finally{window.confirm=originalConfirm}}finally{URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click}
+ await put('files',{id:'group-override',name:'Unnumbered.mkv',path:'Unnumbered.mkv',group:'movies',folderId:'media',metadataChecked:true,localArtwork:${JSON.stringify(first.artwork)},modified:123});await reload();seriesGroupingEditor(files.find(file=>file.id==='group-override'));const grouping=document.querySelector('#seriesGroupingForm');grouping.elements.title.value='Corrected Series';grouping.elements.year.value='2010';grouping.elements.season.value='3';grouping.elements.episode.value='4';await grouping.onsubmit({preventDefault(){},target:grouping});const corrected=await req(tx('files').get('group-override'));await putMany('files',[{...corrected,group:'movies',seriesTitle:'Stale name',seriesSeason:1}]);const rescanned=await req(tx('files').get('group-override'));if(rescanned.seriesTitle!=='Corrected Series'||rescanned.seriesSeason!==3||rescanned.group!=='series')throw Error('Rescan lost explicit series grouping');await del('files','group-override');await reload();
+ tab='series';navigateSeries(id,'1');if(displayName(listItems()[0])!=='Episode 2')throw Error('Navigation after reload failed');return true;
+ })()`);
+ const report={seriesGroupingOverrideRescan:true,seriesPersistenceAndBackup:true,atomicPreferenceWrites:true,liveSeriesSeasonPosters:Object.keys(realSeriesDetails.seasons).length,seriesHierarchy:true,ambiguousArtworkSelection:true,seriesBackgroundOpacity:true,seriesBackgroundOff:true,customSeriesIcon:true,episodePlaybackRouting:true,batchedIndexPreservesManualEdits:true,rendererIndexImport:true,syntheticScanFiles:benchmark.items.length,syntheticScanMilliseconds:scanMilliseconds,tvReferenceSource:reference.source,storeApps:apps.length,spotifyRegistered:!!spotify,videoTimestampFramesDiffer:true,photoPreview:true,scanCount:scan.items.length,incrementalChanges:incremental.items.length,hiddenShortcutRestore:true,manualArtworkFit:true,storePicker:true,perAppHomeSettings:true,homeOverlayReturn:true,realServicePlaybackTested:false};
+ await fs.writeFile(path.join(work,'results.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+ overlay.destroy();win.destroy();clearTimeout(timer);app.exit(0);
+}).catch(error=>{console.error(error.stack);clearTimeout(timer);app.exit(1)});
+
+}

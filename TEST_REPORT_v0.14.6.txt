@@ -1,0 +1,17 @@
+22 November 2026 — v0.14.6
+
+Scope: hide cursor with video controls, remote grid navigation, paired screen previews/taps and two-finger scrolling.
+
+Verification:
+- npm run check: 82 tests passed. Frame capture coalescing/width/freshness/app identity, coordinate limits, and PIN/origin/auth checks before capture covered.
+- node tests/remote-navigation-smoke.cjs: real TLS remote and launcher using disposable data. Arrow selection, aligned grid movement/scrolling and OK activation passed with a loaded hidden video. Actual JPEG preview, browser mouse tap activating the correct card, Chromium two-contact touch scroll without accidental activation, close and revocation passed.
+- node tests/remote-smoke.cjs: phone/tablet PWA layouts, secure context, worker, permanent pairing, revoke, buttons, trackpad and two-instance discovery passed.
+- node tests/overlay-photo-smoke.cjs: actual Windows cursor hidden in idle/remote states and restored locally, five-second fade, focus/foreground/taskbar checks, native play/pause/mute, subtitle preference/manual selection, and original-photo/album/key regressions passed.
+- node tests/launch-close-smoke.cjs: tracked-window INFO, normalized native tap/scroll, normal/Alt-F4 close, refusal/retry and unmatched-window safety passed.
+- Windows x64 unpacked build: .drm-tools/verification-v0146/build. New mirror/server assets and unpacked native helper included; both CMD scripts unchanged.
+
+Not tested: physical Android/iOS/tablet touch, protected service captures, external-app preview variations, multiple monitors/DPI/taskbar configurations, other GPUs/Windows versions and final installed deployment.
+
+Data: no schema/source media/credential/dependency changes. Existing PIN/device pairing retained. Preview images stay in RAM and do not enter remote caches or backups. Test artifacts use isolated ignored .drm-tools directories. Prior staged work preserved, no commit or DOCX produced.
+
+Rollback: reverse only reviewed 0.14.6 changes/new modules/report/version markers; preserve private config, remote credentials, user media and earlier work, then restart launcher and reload remote.

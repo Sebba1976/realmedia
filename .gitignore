@@ -15,3 +15,12 @@ out/
 
 # Local DRM tooling and private EVS account tokens must never enter Git.
 .drm-tools/
+
+# Keep the user's previous local EVS configuration backup private as well.
+.drm-toolsold/
+
+# Downloaded, checksum-verified playback runtime is reproduced by setup:player.
+vendor/mpv/
+
+# User-provided bundled artwork key; include locally in builds, never in source control.
+local-config/tmdb.json

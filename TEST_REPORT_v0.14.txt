@@ -1,0 +1,15 @@
+21 November 2026 — v0.14.0
+
+Request: reconcile missing indexed paths, organise/create artist/album/genre collections and playlists, search music metadata, add a shared music/video player with queue/shuffle and full controls, configurable buffering and surround-capable output while preserving responsiveness.
+
+Checks: npm run check — 75 tests passed. npm run test:desktop — passed, including completed incremental membership after file deletion, paused/resumed scan membership and unavailable roots without reconciliation. node tests/player-smoke.cjs — passed using the actual pinned mpv executable, isolated profile and synthetic six-channel file.
+
+Native/renderer results: artist grouping; genre search; manual music override preservation across batched scans; missing-file/playlist/Home/hidden reference cleanup; queue addition; queue auto-advance from video into music; pause/resume; seek; runtime buffer change; video host hide on music. A screenshot of the shared control bar/music screen was inspected.
+
+Audio observation: source=6 channels (5.1), negotiated output=2 channels (stereo); software decode for the MPEG4 fixture; zero reported dropped frames in the short synthetic sample. This verifies reporting/downmix detection, not physical 5.1/7.1 or Atmos. Passthrough, receiver speaker wiring, HDR, high-bitrate/4K performance, long-duration synchronisation and network-library load were not measured.
+
+Build: Windows x64 unpacked build under .drm-tools/verification-v014/build. Portable mpv lives outside ASAR in resources/mpv with copyright/licence and source/build references. No system codec registry/file associations are changed. Installer installation and real streaming-service playback were not tested.
+
+Data: IndexedDB schema stays at 1. Manual music metadata/catalogue/player preferences are additive and exported/imported. Queue is ephemeral. Only stale index records and their references are removed, after successful complete traversal. No source media or private credentials were removed. Old incomplete scan manifests restart rather than prune from partial membership.
+
+Rollback: preserve a JSON backup before use if you want to retain references to files already missing on disk. Disable/stop playback, reverse only this step's reviewed changes, restore previous package metadata, and retain user media/security state. Deleted index entries can be rebuilt from present files, but old stale-reference membership requires a prior backup. Do not reset the dirty tree or reverse the historical v0.12_to_v0.13.patch against current files. No commit was made automatically; older staged/untracked work remains intact.

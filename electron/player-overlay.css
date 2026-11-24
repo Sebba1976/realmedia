@@ -1,0 +1,11 @@
+/* Floating controls have no full-width panel, border or opaque background. */
+
+:root{font:16px system-ui;color-scheme:dark}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;color:white}button,input,select{font:inherit}button{position:relative;background:rgba(0,0,0,.12);border:0;color:white;border-radius:50%;width:48px;height:48px;padding:4px;cursor:pointer;font-size:30px;text-shadow:0 1px 5px #000;touch-action:manipulation}button:hover,button:focus-visible{background:rgba(255,255,255,.18);outline:2px solid #fff;outline-offset:1px}button small{position:absolute;font-size:11px;top:21px;left:17px}#bottomControls{position:absolute;bottom:12px;left:18px;right:18px}.timeline{display:flex;align-items:center;gap:12px;margin-bottom:8px;text-shadow:0 1px 6px #000}.timeline input{flex:1;accent-color:white}.controls{display:flex;align-items:center;gap:8px}.controls strong{flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 7px #000}.controls #volume{width:80px;accent-color:white}#tracks{position:absolute;bottom:125px;right:20px;background:rgba(12,16,25,.85);padding:18px;border-radius:12px;display:grid;gap:12px}select{margin-left:12px;max-width:240px;padding:8px}#error{position:absolute;top:12px;left:50%;transform:translateX(-50%);text-shadow:0 1px 6px black}[hidden]{display:none!important}@media(max-width:900px){#volume{display:none}.controls{gap:3px}.controls button{width:42px;height:42px;font-size:26px}.controls strong{font-size:13px}}
+/* Retain the idle slide-away animation without reserving a strip below the picture. */
+
+#bottomControls{transition:transform .2s ease,opacity .2s ease}body.controls-hidden #bottomControls{transform:translateY(160px);opacity:0;pointer-events:none}@media(prefers-reduced-motion:reduce){#bottomControls{transition:none}}
+button svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Hide the cursor only over this video while its controls are concealed. */
+
+body.cursor-hidden,body.cursor-hidden *{cursor:none!important}

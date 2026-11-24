@@ -1,0 +1,17 @@
+22 November 2026 — v0.14.4
+
+Scope: automatic editable TMDB default, focus-safe video taps, transparent native-video controls, in-app photo viewing and albums.
+
+Verification:
+- npm run check: 80 passing tests, including original-path containment and overlay bridge restrictions.
+- node tests/overlay-photo-smoke.cjs: fullscreen native video plus transparent controls; pause/seek bridge; native tap leaves fullscreen launcher foreground; bottom desktop pixels remain video rather than taskbar; remote controls hide the overlay. Original photo dimensions, viewport fit, next/previous, timed arrows, album membership/reload/export/import/pruning passed. Changed/cleared TMDB keys persisted; export omitted the key and import preserved a custom key.
+- node tests/video-surface-smoke.cjs: AV1 video and multichannel Opus, composited pixels, full-height native surface, idle hide, remote suppression and click reveal passed.
+- node tests/player-smoke.cjs and npm run test:desktop: existing playback/library/launcher regression checks passed.
+- Supplied default TMDB credential: configuration endpoint returned HTTP 200; value/URL were not logged.
+- Windows x64 unpacked build: .drm-tools/verification-v0144/build. Overlay assets, custom image source and private default are included. No native runtime/npm dependency changes.
+
+Not tested: physical touchscreen, multiple display/DPI/taskbar configurations, uncommon image formats/codecs, very large albums and final installer deployment. No physical-surround certification is implied.
+
+Data: photos/albums are references only; originals are not changed. Album/default-applied preferences are additive, IndexedDB schema remains 1. Existing custom keys and remote credentials are preserved. The default source JSON is Git-ignored; local builds intentionally include it, while JSON library exports omit active keys.
+
+Rollback: keep user data/private local configuration, reverse only this step's reviewed modules/resource/UI/version/test/doc changes, and preserve older staged work. No automatic commit or DOCX was produced. Both CMD scripts remain available unchanged.

@@ -1,0 +1,10 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const root=path.join(__dirname,'..');
+const src=fs.readFileSync(path.join(root,'app.js'),'utf8');
+const prefix=src.slice(0,src.indexOf("let db,tab='home'"));
+function context(){const colors=new Map();const meta={content:''};const sandbox={document:{documentElement:{style:{setProperty:(k,v)=>colors.set(k,v)},colorScheme:'dark'},querySelector:s=>s==='meta[name=theme-color]'?meta:null},structuredClone,console};vm.createContext(sandbox);vm.runInContext(prefix,sandbox);return {sandbox,colors,meta}}
+test('version consistent between package metadata and installed label',()=>{const pkg=require('../package.json');const html=fs.readFileSync(path.join(root,'index.html'),'utf8');assert.ok(html.includes('Version '+pkg.version));assert.ok(src.includes("const APP_VERSION='"+pkg.version+"'"));assert.ok(html.includes('data-action="appearance"'))});
+test('theme presets apply seven colours and light themes use light native controls',()=>{const {sandbox,colors,meta}=context();vm.runInContext("applyAppearance({theme:'light',colors:{tile:'#ffcc00'}})",sandbox);assert.equal(colors.get('--theme-tile'),'#ffcc00');assert.equal(colors.get('--theme-background'),'#f1f3f7');assert.equal(sandbox.document.documentElement.style.colorScheme,'light');assert.equal(meta.content,'#f1f3f7')});
+test('invalid imported colours cannot inject arbitrary CSS and invalid theme falls back',()=>{const {sandbox,colors}=context();vm.runInContext("applyAppearance({theme:'unknown',colors:{background:'url(javascript:bad)',accent:'#123456'}})",sandbox);assert.equal(colors.get('--theme-background'),'#0c1018');assert.equal(colors.get('--theme-accent'),'#123456')});
+test('shortcut tile overrides and appearance backup are wired',()=>{assert.match(src,/tileColor:f\.elements\.customTileColor\.checked/);assert.match(src,/--tile-override:/);assert.match(src,/prefs:\{autoScan,appearance,artworkPrefs:/);assert.match(src,/savePreferences\(\{appearance,artworkPrefs\}\)/);assert.match(src,/savePreferences\(\{autoScan\}\)/)});
