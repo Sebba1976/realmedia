@@ -8,7 +8,7 @@ const {createCertificate}=require('./remote-tls.cjs');
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const localAddress=value=>{const ip=String(value).replace(/^::ffff:/,'');return /^(10\.|127\.|192\.168\.|169\.254\.)/.test(ip)||/^172\.(1[6-9]|2\d|3[01])\./.test(ip)||/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip);};
 const addresses=()=>Object.values(os.networkInterfaces()).flat().filter(x=>x.family==='IPv4'&&!x.internal&&localAddress(x.address)).map(x=>x.address);
-const actions=new Set(['up','down','left','right','ok','back','home','move','click','scroll','screen-tap','screen-scroll']);
+const actions=new Set(['up','down','left','right','ok','back','home','move','click','scroll','screen-tap','screen-scroll','menu','hide-pointer']);
 function validateAction(data){
  if(!data||!actions.has(data.action))throw Error('Unsupported remote action');
  const result={action:data.action};

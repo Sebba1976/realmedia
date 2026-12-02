@@ -157,3 +157,18 @@ body.browser-video-cursor-hidden #browserMedia,body.browser-video-cursor-hidden 
 /* Media sources stay readable on TV and touch layouts; removal is confirmed within each row. */
 
 .media-folder-list{display:grid;gap:12px}.media-folder-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;border:1px solid #43516b;border-radius:12px;padding:14px}.media-folder-row p{margin:6px 0;overflow-wrap:anywhere}.media-folder-row small{color:var(--theme-muted,#a0aec1)}.folder-remove-confirm{grid-column:1/-1}.folder-remove-confirm button{margin-right:8px}
+
+/* Constrain artwork to the tile box so tall and wide images fit without intrinsic-size overflow. */
+
+.art{position:relative;min-width:0;min-height:0}
+.art img{position:absolute;inset:0;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;padding:0}
+button.remote-selected{outline:3px solid var(--accent,#8297ff);outline-offset:3px}
+
+/* Closing the remote trackpad hides both its dot and the launcher's own cursor. */
+
+body.remote-pointer-hidden,body.remote-pointer-hidden *{cursor:none!important}
+
+/* Keep the optional startup-check checkbox beside its label inside the update settings form. */
+
+#appUpdateForm .toggle{display:flex;align-items:center;gap:11px}
+#appUpdateForm .toggle input{width:auto}

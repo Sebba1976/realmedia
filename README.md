@@ -1,6 +1,40 @@
-# Real Media Launcher v0.14.7
+# Real Media Launcher v0.15.3
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
+
+## v0.15.3 — Guided GitHub repository setup
+
+See [GitHub setup instructions](docs/GITHUB-SETUP.md) for the precise repository/settings choices. Run **SETUP-GITHUB.cmd** after reviewing and committing the app changes. It offers GitHub CLI installation, signs in through GitHub's browser flow, asks for your owner/name, and shows a concrete CONNECT preview before creating/linking a public repository and pushing the committed revision to main. It never stages/commits files, force-pushes or replaces a different origin.
+
+The helper configures a new/empty repository for GitHub-owned Actions, retains existing project policies, saves the app update URL while preserving preferences, and requests the initial Windows release. The actual URL is printed and saved in the ignored local-config/github-update-source.txt reference. Offline preview: `SETUP-GITHUB.cmd --dry-run --owner YOUR-ACCOUNT --name real-media-launcher`. No password/token is accepted by the script; GitHub CLI handles authentication. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
+
+## v0.15.1 — In-app updates from published Git commits
+
+**Menu → App updates** provides a configurable GitHub release repository, optional startup checks, manual Check/Download, progress and explicit **Restart and install**. Downloading never installs automatically; normal app exit never installs an update. Windows Setup builds support installation; portable copies link to manual release downloads and development mode explains that installation requires the desktop build. Library data, settings, media folders and pairing remain intact.
+
+The new Windows release workflow builds a draft on a **new-version commit pushed to the repository's default branch**, then publishes the installer, block map and `latest.yml` after checks/build/upload succeed. Already published versions are not overwritten. Continue advancing the iteration once per requested change with `npm run version:next`; local commits alone do not publish a Windows installer. No Git remote is configured in this checkout yet, so the live update source must be connected before live updates can work.
+
+See [update setup and release instructions](docs/UPDATES.md) for initial installation, GitHub setup, private-source/public-release hosting and rollback. Both CMD entry points retain their existing workflows. The new `electron-updater` dependency supplies the supported NSIS update transport; no publishing credentials are bundled in the app or library exports.
+
+## v0.15.0 — Playback startup, Back/queue choices and network folders
+
+Playback waits for the native file-loaded event before explicitly unpausing. Read-ahead remains configurable, with the existing memory caps, but initial playback no longer waits to fill that target. Cache recovery after an underrun targets at most one second of media. No automatic seek or skipped opening frames are used. Synthetic short-file and paused-to-new-file starts are tested; the originally affected videos still require a check on the user's media/hardware.
+
+**Back** from video pauses and returns to the library; **Return to video** resumes that position. Selecting a different playable item while media is loaded opens **Play now / Add to queue / Cancel**. Play now replaces the current queue, Add to queue appends without resuming or replacing the paused file, and Cancel keeps the current session. Automatic next-in-queue playback proceeds without this prompt.
+
+While the Windows launcher is open, configured UNC folders and mapped network drives receive a read-only directory keepalive request every **60 seconds**. At most two hidden workers run concurrently, each with an **8-second timeout**. Local disks receive no directory probe; removing a source or closing the launcher cancels its work. No credentials, index entries or media files are changed. This generates normal share traffic; it cannot guarantee that a NAS or router ignores its own sleep/disconnect policy. Real NAS packet captures and sleep-policy behaviour remain unverified.
+
+Existing settings, buffer targets, library data and pairing are preserved. Restart the app to use this iteration. Both Windows CMD entry points retain their existing workflow.
+
+## v0.14.8 — Launcher and remote usability
+
+Arrow navigation now reaches the top section tabs: Up from the first tile row, Left/Right to select, then OK/Enter to switch screens. Keyboard arrows use the same navigation while text fields and playback retain their controls. The remote has a top-right hamburger button that opens the launcher's existing menu; **Close app** is the first menu action. Closing an external app to reach that menu still honours save confirmations.
+
+Closing the mouse/trackpad clears queued movement and hides the launcher pointer. The existing three-second video cursor timer remains; browser playback also hides the cursor when its controls fade. Windows video refreshes its scoped cursor on restoration as well as hiding.
+
+In **Mirror screen**, pinch with **two or more fingers** to zoom between 1× and 4×. Drag one finger to pan when zoomed, slide two fingers to scroll the controlled app, and tap **Reset zoom** to fit the preview again. Zoom stays on the remote and tap coordinates follow it. Tile images fit without cropping or stretching, and secondary descriptions below tile names are removed. Text fields offer native cut/copy/paste menus on right-click or touch hold.
+
+Restart the launcher and reload the remote to load this iteration. Existing media, settings and pairing remain intact. Both Windows CMD entry points keep their existing workflow.
 
 ## v0.14.7 — Media-folder manager and three-second cursor hiding
 

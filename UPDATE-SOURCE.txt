@@ -1,0 +1,30 @@
+Real Media Launcher - Git update source
+
+Run SETUP-GITHUB.cmd to connect your GitHub repository and configure the app.
+After setup, the actual update URL is saved in:
+E:\TMP_PWA\real_media_launcher\local-config\github-update-source.txt
+
+Local Git source folder:
+E:\TMP_PWA\real_media_launcher
+
+GitHub update source:
+See the generated connection reference above, or Menu > App updates.
+No real repository URL has been supplied for this reference template.
+
+Required URL format (example only; replace both placeholders):
+https://github.com/YOUR-ACCOUNT/YOUR-REPOSITORY
+
+Where to enter the real URL in the app:
+Menu > App updates > GitHub updates repository > Save settings
+
+Windows release downloads will be located at:
+https://github.com/YOUR-ACCOUNT/YOUR-REPOSITORY/releases
+
+Updates become available after a new-version commit is pushed to the
+repository's default branch and the Windows release workflow succeeds.
+
+Full setup instructions:
+E:\TMP_PWA\real_media_launcher\docs\UPDATES.md
+
+This text file is a reference only. Editing it does not configure the updater.
+Do not put passwords or access tokens in this file or in the repository URL.

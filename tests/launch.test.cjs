@@ -22,6 +22,7 @@ async function setup(){
   send(channel,payload){this.messages.push({channel,payload})}
  }
  class FakeWindow extends EventEmitter{
+  static fromWebContents(){return windows[0]}
   constructor(options){super();this.options=options;this.webContents=new FakeContents();this.contentView={addChildView(view){added.push(view)},removeChildView(view){removed.push(view)}};windows.push(this);this.destroyed=false;this.fullScreen=false;}
   loadFile(file){this.webContents.loadFile(file)}
   isDestroyed(){return this.destroyed}
@@ -313,4 +314,35 @@ test('launcher CSS hides track without breaking scrolling',()=>{
  const css=fs.readFileSync(path.join(__dirname,'..','style.css'),'utf8');
  assert.match(css,/scrollbar-width: none/);
  assert.match(css,/::-webkit-scrollbar/);
+});
+
+// Editing menus follow native permission flags and do not expose password selections.
+
+test('text editing menus provide clipboard roles and respect read-only/password flags',async()=>{
+ const env=await setup(),contents=env.windows[0].webContents;
+ contents.emit('context-menu',{}, {isEditable:true,editFlags:{canCopy:true,canPaste:true,canCut:false,canSelectAll:true}});
+ assert.equal(env.menus[0].find(item=>item.role==='copy').enabled,true);
+ assert.equal(env.menus[0].find(item=>item.role==='paste').enabled,true);
+ assert.equal(env.menus[0].find(item=>item.role==='cut').enabled,false);
+ contents.emit('context-menu',{}, {isEditable:true,inputFieldType:'password',editFlags:{canCut:true,canCopy:true,canPaste:true}});
+ assert.equal(env.menus[1].find(item=>item.role==='copy').enabled,false);
+ assert.equal(env.menus[1].find(item=>item.role==='cut').enabled,false);
+ assert.equal(env.menus[1].find(item=>item.role==='paste').enabled,true);
+});
+
+// The remote menu must preserve an external app's pending save confirmation.
+
+test('remote menu waits for a tracked app close confirmation before opening settings',async()=>{
+ const env=await setup();await env.handlers.get('remote:status')({sender:env.windows[0].webContents});
+ await env.handlers.get('shortcut:launch')({}, {url:'C:\\Media\\Player.exe',kind:'local'});
+ env.sessions[0].status='PENDING';assert.equal(await env.getRemote().onAction({action:'menu'}),false);
+ assert.equal(env.windows[0].webContents.messages.some(x=>x.channel==='remote:action'&&x.payload.action==='menu'),false);
+ env.sessions[0].status='CLOSED';assert.equal(await env.getRemote().onAction({action:'menu'}),true);
+ assert.equal(env.windows[0].webContents.messages.some(x=>x.channel==='remote:action'&&x.payload.action==='menu'),true);
+});
+
+// Embedded websites and video overlays must never request executable downloads or installation.
+
+test('all update actions reject senders other than the launcher window',async()=>{
+ const env=await setup();for(const channel of ['app:update-status','app:update-configure','app:update-check','app:update-download','app:update-install'])assert.throws(()=>env.handlers.get(channel)({sender:{}}),/Launcher only/);
 });

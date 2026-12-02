@@ -10,7 +10,9 @@ async function connect(){try{const result=await api('status');$('name').textCont
 $('pair').onsubmit=async event=>{event.preventDefault();try{const result=await api('pair',{pin:$('pin').value});token=result.token;localStorage.setItem('realMediaRemoteToken',token);$('pin').value='';await connect();}catch(error){message(error.message);}};
 async function send(action,extra={}){try{const result=await api('control',{action,...extra});message(result.result===false?'Complete the open app’s close confirmation, then try Home again.':'Connected');}catch(error){message(error.message);}}
 document.querySelectorAll('[data-action]').forEach(button=>button.onclick=()=>void send(button.dataset.action));
-$('togglePad').onclick=()=>{$('padSection').hidden=!$('padSection').hidden;$('togglePad').setAttribute('aria-expanded',String(!$('padSection').hidden));};
+// Closing the pad clears queued movement and removes the launcher pointer immediately.
+
+$('togglePad').onclick=()=>{$('padSection').hidden=!$('padSection').hidden;$('togglePad').setAttribute('aria-expanded',String(!$('padSection').hidden));if($('padSection').hidden){points.clear();dx=dy=scroll=0;multitouch=true;void send('hide-pointer');}};
 $('scrollUp').onclick=()=>void send('scroll',{dx:0,dy:120});$('scrollDown').onclick=()=>void send('scroll',{dx:0,dy:-120});
 
 // Coalesce finger movement to avoid delayed input building up on slower Wi-Fi.

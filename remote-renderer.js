@@ -28,6 +28,14 @@ function remoteNavigation(action){
  let current=items.includes(document.activeElement)?document.activeElement:remembered;
  if(!current){current=items.find(item=>item.matches('.tile'))||items[0];selectRemoteItem(current);if(action!=='ok')return;}
  if(action==='ok'){current.click();return;}
+ // Up from the first grid row reaches the selected section; left/right stay on section tabs.
+
+ const tabs=[...document.querySelectorAll('#tabs button')];
+ if(scope===document&&current.matches('#tabs button')){
+  if(action==='left'||action==='right'){selectRemoteItem(tabs[Math.max(0,Math.min(tabs.length-1,tabs.indexOf(current)+(action==='right'?1:-1)))]);return;}
+  if(action==='down'){const tile=items.find(item=>item.matches('.tile'));if(tile){selectRemoteItem(tile);return;}}
+ }
+ if(scope===document&&action==='up'&&current.matches('.tile')){const first=document.querySelector('.tile');if(first&&Math.abs(current.offsetTop-first.offsetTop)<5){selectRemoteItem(document.querySelector('#tabs .active')||tabs[0]);return;}}
  const bounds=current.getBoundingClientRect(),horizontal=action==='left'||action==='right',positive=action==='right'||action==='down';
  const candidates=items.filter(item=>item!==current).map(item=>{const r=item.getBoundingClientRect(),dx=r.x+r.width/2-bounds.x-bounds.width/2,dy=r.y+r.height/2-bounds.y-bounds.height/2,primary=horizontal?dx:dy,cross=horizontal?dy:dx,aligned=horizontal?r.bottom>bounds.top&&r.top<bounds.bottom:r.right>bounds.left&&r.left<bounds.right;return {item,primary,score:Math.abs(primary)+Math.abs(cross)*4,aligned};}).filter(item=>positive?item.primary>5:item.primary< -5).sort((a,b)=>Number(b.aligned)-Number(a.aligned)||a.score-b.score);
  selectRemoteItem(candidates[0]?.item||current);
@@ -40,7 +48,7 @@ function remoteScreenPoint(command){const x=Math.round(command.x*(innerWidth-1))
 }
 function handleRemoteAction(command){
  if(command.action==='screen-tap'||command.action==='screen-scroll'){remoteScreenPoint(command);return;}
- const action=command.action;if(typeof closePhotoViewer==='function'&&!document.querySelector('#photoViewer')?.hidden){if(action==='back')closePhotoViewer();else if(action==='left')stepPhoto(-1);else if(action==='right')stepPhoto(1);else revealPhotoControls();return;}
+ const action=command.action;if(action==='hide-pointer'){if(pointerDot)pointerDot.hidden=true;document.body.classList.add('remote-pointer-hidden');return;}if(action==='menu'){if(typeof closePhotoViewer==='function'&&document.querySelector('#photoViewer')?.hidden===false)closePhotoViewer();showDrawer();selectRemoteItem($('drawer').querySelector('[data-action=exit]'));return;}if(typeof closePhotoViewer==='function'&&!document.querySelector('#photoViewer')?.hidden){if(action==='back')closePhotoViewer();else if(action==='left')stepPhoto(-1);else if(action==='right')stepPhoto(1);else revealPhotoControls();return;}
  if(action==='back'){
   if(!$('modal').hidden||!$('drawer').hidden){closeAll();return;}
   if(typeof seriesLocation!=='undefined'&&tab==='series'&&seriesLocation.showId){if(seriesLocation.seasonId)navigateSeries(seriesLocation.showId);else navigateSeries();return;}
@@ -49,6 +57,7 @@ function handleRemoteAction(command){
  }
  if(action==='move'||action==='click'||action==='scroll'){
   if(!pointerDot){pointerDot=document.createElement('div');pointerDot.setAttribute('aria-hidden','true');Object.assign(pointerDot.style,{position:'fixed',width:'14px',height:'14px',border:'2px solid white',borderRadius:'50%',background:'#4269cc',pointerEvents:'none',zIndex:99999});document.body.append(pointerDot);}
+  pointerDot.hidden=false;document.body.classList.remove('remote-pointer-hidden');
   remotePointer.x=Math.max(0,Math.min(innerWidth-1,remotePointer.x+(command.dx||0)));remotePointer.y=Math.max(0,Math.min(innerHeight-1,remotePointer.y+(action==='move'?command.dy||0:0)));pointerDot.style.left=remotePointer.x+'px';pointerDot.style.top=remotePointer.y+'px';
   const element=document.elementFromPoint(remotePointer.x,remotePointer.y);
   if(action==='click')element?.closest('button,a,.tile,input,select')?.click();
@@ -58,3 +67,15 @@ function handleRemoteAction(command){
  if(['up','down','left','right','ok'].includes(action))remoteNavigation(action);
 }
 window.nativeMedia?.onRemoteAction?.(handleRemoteAction);
+
+// Arrow keys navigate the launcher without taking arrow editing away from text fields or playback.
+
+document.addEventListener('keydown',event=>{
+ if(event.defaultPrevented||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||event.target.closest('input,textarea,select,[contenteditable="true"]')||document.body.classList.contains('native-video-active')||document.querySelector('#photoViewer')?.hidden===false||!$('browserMedia')?.hidden)return;
+ const action={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'}[event.key];
+ if(action){event.preventDefault();remoteNavigation(action);}
+});
+
+// Actual local mouse movement restores the launcher cursor after the remote trackpad closes.
+
+document.addEventListener('pointermove',event=>{if(event.isTrusted&&event.pointerType!=='touch')document.body.classList.remove('remote-pointer-hidden');},{passive:true});

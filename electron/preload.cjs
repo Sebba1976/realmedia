@@ -1,6 +1,13 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('nativeMedia',Object.freeze({
+ updatesStatus:()=>ipcRenderer.invoke('app:update-status'),
+ configureUpdates:value=>ipcRenderer.invoke('app:update-configure',value),
+ checkUpdates:()=>ipcRenderer.invoke('app:update-check'),
+ downloadUpdate:()=>ipcRenderer.invoke('app:update-download'),
+ installUpdate:()=>ipcRenderer.invoke('app:update-install'),
+ onUpdateState:callback=>{const listener=(_event,state)=>callback(state);ipcRenderer.on('app:update-state',listener);return ()=>ipcRenderer.removeListener('app:update-state',listener);},
+ textMenu:()=>ipcRenderer.invoke('text:menu'),
  defaultTMDB:()=>ipcRenderer.invoke('app:tmdb-default'),
  openPhoto:(root,relative)=>ipcRenderer.invoke('photo:open',root,relative),
  releasePhoto:url=>ipcRenderer.invoke('photo:release',url),
@@ -21,6 +28,7 @@ contextBridge.exposeInMainWorld('nativeMedia',Object.freeze({
  setHomeButton:settings=>ipcRenderer.invoke('home-button:settings',settings),
  preview:(root,relative,seconds)=>ipcRenderer.invoke('media:preview',root,relative,seconds),
  chooseApp:()=>ipcRenderer.invoke('app:choose'),
+ keepNetworkFolders:paths=>ipcRenderer.send('folder:keepalive',paths),
  chooseFolder:()=>ipcRenderer.invoke('folder:choose'),
  readMetadata:(root,relative)=>ipcRenderer.invoke('media:metadata',root,relative),
  searchSeriesArtwork:query=>ipcRenderer.invoke('media:series-search',query),

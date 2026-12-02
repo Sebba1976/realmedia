@@ -5,3 +5,7 @@
 /* The mirror fills the device while preserving the captured screen aspect ratio and touch coordinates. */
 
 #toggleMirror{width:100%}body.mirroring{overflow:hidden;padding:8px}body.mirroring main{max-width:none}body.mirroring header,body.mirroring #status,body.mirroring .hint,body.mirroring #install,body.mirroring #controls>:not(#mirrorSection){display:none}#mirrorStatus{font-size:.8rem;margin:4px 0;color:#a6b7d3}#mirrorSurface{width:100%;height:calc(100dvh - 108px);background:black;touch-action:none;user-select:none;overflow:hidden}#mirrorImage{width:100%;height:100%;object-fit:contain;pointer-events:none}
+
+/* Keep the launcher menu at the top right and apply zoom inside the mirror viewport only. */
+
+#launcherMenu{margin-left:auto;flex-shrink:0}#mirrorImage{transform-origin:0 0;will-change:transform}#mirrorSection .row>*{min-width:0;padding:10px 8px;font-size:.85rem}

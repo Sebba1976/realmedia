@@ -12,12 +12,22 @@ const {createPlayerOverlay}=require('./player-overlay.cjs');
 const {createRemoteScreen}=require('./remote-screen.cjs');
 const photoSource=require('./photo-source.cjs').createPhotoSource(url=>net.fetch(url));
 if(protocol?.registerSchemesAsPrivileged)protocol.registerSchemesAsPrivileged([{scheme:'rml-photo',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true}}]);
+// Folder probes run only for configured sources while the desktop launcher remains open.
+
+const networkKeepalive=require('./network-keepalive.cjs').createNetworkKeepalive();
 let playerOverlay=null,photoViewerOpen=false;
 let nativePlayer=null,remotePlayback=false;
 
 // Keep decoder work out of the launcher, and accept local media paths instead of arbitrary mpv commands.
 
 function playerController(){if(!nativePlayer){nativePlayer=createNativePlayer({BaseWindow,screen,getWindow:()=>mainWindow,executable:app.isPackaged?path.join(process.resourcesPath,'mpv/mpv.exe'):path.join(__dirname,'../vendor/mpv/mpv.exe'),emit:state=>{mainWindow?.webContents.send('player:state',state);playerOverlay?.update(state);}});playerOverlay=createPlayerOverlay({BrowserWindow,screen,getWindow:()=>mainWindow,getVideoHost:()=>nativePlayer.getHost(),dispatch:value=>{mainWindow?.focus();nativePlayer.localInput();if(value.action!=='local')mainWindow?.webContents.send('player:overlay-action',value);return true;}});if(remotePlayback)nativePlayer.remoteInput();}return nativePlayer;}
+// Update installation is manual and uses the same save-confirmation path as returning Home.
+
+let appUpdates;
+function updateController(){
+ if(!appUpdates){const metadata=require('../package.json');appUpdates=require('./app-updates.cjs').createAppUpdates({directory:app.getPath('userData'),currentVersion:metadata.version,currentCommit:metadata.updateSource?.commit||'',packaged:!!app.isPackaged,portable:!!process.env.PORTABLE_EXECUTABLE_FILE,defaultRepository:metadata.updateSource?.repository||'',createUpdater:source=>{const {NsisUpdater}=require('electron-updater');return new NsisUpdater(source);},emit:state=>{if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('app:update-state',state);},beforeInstall:async()=>{if(activeLaunch&&await returnHome(true)===false)throw Error('Complete the opened app’s save/close confirmation, then try Restart and install again.');}});}
+ return appUpdates;
+}
 let remoteControllerPromise=null;
 let remotePlayerPointer={x:160,y:120};
 
@@ -42,6 +52,8 @@ const remoteScreen=createRemoteScreen({getTarget:remoteScreenTarget});
 
 function remoteController(){
  if(!remoteControllerPromise)remoteControllerPromise=createRemoteServer({directory:path.join(app.getPath('userData'),'remote-control'),onScreen:()=>remoteScreen.frame(),onAction:async action=>{remotePlayback=true;nativePlayer?.remoteInput();mainWindow?.webContents.send('player:remote');
+  if(action.action==='menu'){if((activeLaunch||remoteView)&&await returnHome()===false)return false;if(nativePlayer?.state().videoVisible)await nativePlayer.command({action:'back'});mainWindow?.webContents.send('remote:action',action);return true;}
+  if(action.action==='hide-pointer'){mainWindow?.webContents.send('remote:action',action);return true;}
   if(action.action.startsWith('screen-'))return remoteScreen.input(action);
   if(action.action==='home')return returnHome(true);
   if(photoViewerOpen){mainWindow?.webContents.send('remote:action',action);return true;}
@@ -183,7 +195,8 @@ function openInsideLauncher(url){
  });
  view.webContents.on('will-navigate',(event,next)=>{if(!isWebUrl(event.url||next))event.preventDefault()});
  view.webContents.on('will-redirect',(event,next)=>{if(!isWebUrl(event.url||next))event.preventDefault()});
- view.webContents.on('context-menu',()=>{
+ view.webContents.on('context-menu',(_event,params={})=>{
+  if(params.isEditable){showTextEditMenu(view.webContents,params);return;}
   Menu.buildFromTemplate([
    {label:'Return Home',click:()=>void returnHome()},
    {label:'Launcher Settings',click:()=>{restore();mainWindow?.webContents.send('shortcut:open-settings')}},
@@ -197,13 +210,22 @@ function openInsideLauncher(url){
  });
  return {type:'inside-launcher',monitored:true};
 }
+// Native editing roles keep clipboard access in Electron and honour editable/selection flags.
+
+function showTextEditMenu(contents,options={}){
+ const flags=options.editFlags||{},secret=options.inputFieldType==='password';
+ const template=[{role:'undo',enabled:!!flags.canUndo},{role:'redo',enabled:!!flags.canRedo},{type:'separator'},{role:'cut',enabled:!!flags.canCut&&!secret},{role:'copy',enabled:!!flags.canCopy&&!secret},{role:'paste',enabled:!!flags.canPaste},{role:'selectAll',enabled:!!flags.canSelectAll}];
+ Menu.buildFromTemplate(template).popup({window:BrowserWindow.fromWebContents(contents)||mainWindow});
+}
+
 function createWindow(){mainWindow=new BrowserWindow({width:1360,height:820,show:false,backgroundColor:'#0c1018',autoHideMenuBar:true,fullscreen:true,icon:path.join(__dirname,'..','icons','icon-512.png'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false}});
+ mainWindow.webContents.on('context-menu',(_event,params={})=>{if(params.isEditable)showTextEditMenu(mainWindow.webContents,params);});
  mainWindow.loadFile(path.join(__dirname,'..','index.html'));
- mainWindow.once('ready-to-show',()=>{mainWindow.show();mainWindow.setFullScreen(true)});
+ mainWindow.once('ready-to-show',()=>{mainWindow.show();mainWindow.setFullScreen(true);void updateController().startup().catch(()=>{});});
  mainWindow.on('resize',resizeRemote);
  mainWindow.webContents.setWindowOpenHandler(({url})=>{if(isWebUrl(url))void shell.openExternal(url);return {action:'deny'}});
  mainWindow.webContents.on('will-navigate',(e,url)=>{const next=e.url||url||'';if(!next.startsWith('file:')){e.preventDefault();if(isWebUrl(next))void shell.openExternal(next)}});
- mainWindow.on('closed',()=>{closeRemote();if(homeOverlay&&!homeOverlay.isDestroyed())homeOverlay.destroy();mainWindow=null});
+ mainWindow.on('closed',()=>{networkKeepalive.stop();closeRemote();if(homeOverlay&&!homeOverlay.isDestroyed())homeOverlay.destroy();mainWindow=null});
 }
 function requirePathInside(root,relative){const absolute=path.resolve(root,...relative.split('/'));const base=path.resolve(root);if(absolute!==base&&!absolute.startsWith(base+path.sep))throw Error('Invalid media path');return absolute}
 async function findEdge(){
@@ -488,6 +510,9 @@ app.whenReady().then(()=>{
  ipcMain.handle('photo:open',(_,root,relative)=>photoSource.open(root,relative));
  ipcMain.handle('photo:release',(_,url)=>photoSource.release(url));
  ipcMain.handle('photo:active',(event,active)=>{if(event.sender!==mainWindow?.webContents)throw Error('Launcher only');photoViewerOpen=!!active;return true;});
+ // Update IPC accepts only the launcher window, never remote sites or overlay windows.
+
+ for(const [channel,method]of [['app:update-status','status'],['app:update-configure','configure'],['app:update-check','check'],['app:update-download','download'],['app:update-install','install']])ipcMain.handle(channel,(event,value)=>{if(event.sender!==mainWindow?.webContents)throw Error('Launcher only');return updateController()[method](value);});
  ipcMain.handle('app:tmdb-default',async()=>{try{const filename=app.isPackaged?path.join(process.resourcesPath,'defaults/tmdb.json'):path.join(__dirname,'../local-config/tmdb.json');return String(JSON.parse(await fs.readFile(filename,'utf8')).apiKey||'').trim();}catch{return '';}});
  ipcMain.handle('player-overlay:action',(event,value)=>{if(!playerOverlay)throw Error('Overlay unavailable');return playerOverlay.action(event.sender,value);});
  ipcMain.on?.('player-overlay:cursor',(event,point)=>playerOverlay?.refreshCursor(event.sender,point));
@@ -505,6 +530,7 @@ app.whenReady().then(()=>{
  ipcMain.handle('media:preview',(_,root,relative,seconds)=>createPreview(requirePathInside(root,relative),path.join(app.getPath('userData'),'thumbnail-cache'),nativeImage,seconds));
  ipcMain.handle('app:choose',async()=>{const result=await dialog.showOpenDialog(mainWindow,{properties:['openFile'],filters:[{name:'Windows applications and shortcuts',extensions:['exe','lnk']}]});return result.canceled?null:result.filePaths[0]});
  ipcMain.handle('folder:choose',async()=>{const result=await dialog.showOpenDialog(mainWindow,{properties:['openDirectory']});if(result.canceled)return null;return {path:result.filePaths[0],name:path.basename(result.filePaths[0])}});
+ ipcMain.on?.('folder:keepalive',(event,paths)=>{if(event.sender===mainWindow?.webContents)networkKeepalive.update(paths);});
  ipcMain.handle('folder:scan',(_,options)=>scanFolder(options));
  ipcMain.handle('media:metadata',(_,root,relative)=>readMediaMetadata(root,relative));
  ipcMain.handle('media:series-search',(_,query)=>seriesArtwork.search(query));
@@ -514,11 +540,16 @@ app.whenReady().then(()=>{
  ipcMain.handle('shortcut:launch',(_,input)=>trackedLaunch(input,()=>launch(input)));
  ipcMain.handle('shortcut:home',()=>returnHome());
  ipcMain.handle('window:fullscreen',()=>{mainWindow?.setFullScreen(true)});
+ ipcMain.handle('text:menu',async event=>{
+  if(event.sender!==mainWindow?.webContents)return;
+  const field=await event.sender.executeJavaScript(`(()=>{const e=document.activeElement;if(!e?.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=button]):not([type=submit]),textarea,[contenteditable=true]')||e.disabled)return null;return {inputFieldType:e.type,editFlags:{canUndo:!e.readOnly,canRedo:!e.readOnly,canCut:!e.readOnly&&e.selectionEnd>e.selectionStart,canCopy:e.selectionEnd>e.selectionStart,canPaste:!e.readOnly,canSelectAll:true}};})()`);
+  if(field&&!event.sender.isDestroyed())showTextEditMenu(event.sender,field);
+ });
  ipcMain.handle('window:exit',()=>app.quit());
  createWindow();
  if(process.pid)void remoteController().then(controller=>controller.start()).catch(error=>dialog.showErrorBox('Remote control unavailable',error.message));
  globalShortcut.register('Control+Alt+H',()=>void returnHome());
  globalShortcut.register('Control+Alt+X',()=>app.quit());
 });
-app.on('will-quit',()=>{playerOverlay?.stop();nativePlayer?.stop();void remoteControllerPromise?.then(controller=>controller.stop());activeLaunch?.stop();globalShortcut.unregisterAll();if(homeOverlay&&!homeOverlay.isDestroyed())homeOverlay.destroy()});
+app.on('will-quit',()=>{networkKeepalive.stop();playerOverlay?.stop();nativePlayer?.stop();void remoteControllerPromise?.then(controller=>controller.stop());activeLaunch?.stop();globalShortcut.unregisterAll();if(homeOverlay&&!homeOverlay.isDestroyed())homeOverlay.destroy()});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});

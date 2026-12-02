@@ -22,6 +22,8 @@ The user describes changes in natural language. Work directly in the currently o
 6. Do not commit automatically unless asked. After testing, suggest a clear commit message.
 7. Maintain `CHANGELOG.md` chronologically with date, version or step number, request, touched files, rationale, verification and rollback instructions.
 8. Maintain a DOCX development log when document generation is available. If unavailable in the editor environment, update `docs/DEV_LOG.md` as the authoritative source for subsequent DOCX export. Never falsely claim that a DOCX was produced.
+9. Include `BUILD-WINDOWS.cmd` and `RUN-DEVELOPMENT.cmd` in subsequent iterations. Keep these simple entry points and adjust them only when changes to the installation, checks, build or launch process require it; follow the scope and integrity rules above.
+10. Advance the app iteration exactly once for each completed user-requested change, including fixes and follow-ups. Use `npm run version:next` to keep package/lock metadata, APP_VERSION, the visible menu label, README heading and service-worker cache in sync. Increment the final digit through 0–9, then carry to the middle number: 0.13.8 → 0.13.9 → 0.14.0 → 0.14.1. Do not advance it for repeated checks/builds or read-only inspections, and do not reset/downgrade an existing iteration. Record the new number in the changelog/development log. Installer filenames already inherit package.json's version; retain the CMD scripts and change them only if their workflow needs it.
 
 ## Media centre requirements
 - Windows-first Electron desktop application, future cross-platform modularity.

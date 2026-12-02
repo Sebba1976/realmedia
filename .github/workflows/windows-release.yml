@@ -1,0 +1,56 @@
+name: Windows app update
+
+# A new-version commit on the default branch produces the installer and updater metadata together.
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-app-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: windows-latest
+    env:
+      UPDATES_REPOSITORY: ${{ vars.UPDATES_REPOSITORY || github.repository }}
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Check whether this version needs a release
+        id: version
+        run: node scripts/check-release.cjs
+      - name: Install locked dependencies
+        if: steps.version.outputs.publish == 'true'
+        run: npm ci
+      - name: Prepare the draft at this source commit
+        if: steps.version.outputs.publish == 'true'
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          gh release view "v$version" --repo $env:UPDATES_REPOSITORY --json isDraft 2>$null | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            $releaseArgs = @('release', 'create', "v$version", '--repo', $env:UPDATES_REPOSITORY, '--draft', '--title', "Real Media Launcher $version")
+            if ($env:UPDATES_REPOSITORY -eq $env:GITHUB_REPOSITORY) { $releaseArgs += @('--target', $env:GITHUB_SHA) }
+            gh @releaseArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Check, build and upload a draft Windows release
+        if: steps.version.outputs.publish == 'true'
+        run: npm run release:windows
+      - name: Publish the completed release
+        if: steps.version.outputs.publish == 'true'
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          gh release edit "v$version" --repo $env:UPDATES_REPOSITORY --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
