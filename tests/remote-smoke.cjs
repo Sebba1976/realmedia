@@ -23,6 +23,11 @@ else{
   await new Promise(resolve=>setTimeout(resolve,400));
   assert.equal(await window.webContents.executeJavaScript('document.querySelector("#controls").hidden'),false);
   assert.equal(await window.webContents.executeJavaScript('isSecureContext'),true);
+  assert.equal(await window.webContents.executeJavaScript('localStorage.getItem("realMediaLauncherId")'),first.status().id);
+  assert.equal(await window.webContents.executeJavaScript('document.querySelector("#permanentRemote").href'),first.status().stableUrl+'/');
+  await window.webContents.executeJavaScript('document.querySelector("#launcherId").value="invalid";document.querySelector("#identityForm").requestSubmit()');
+  assert.match(await window.webContents.executeJavaScript('document.querySelector("#status").textContent'),/complete launcher ID/);
+
   await window.webContents.executeJavaScript('navigator.serviceWorker.ready.then(()=>true)');
   await window.webContents.executeJavaScript('document.querySelector("[data-action=up]").click()');await new Promise(resolve=>setTimeout(resolve,120));
   await window.webContents.executeJavaScript('document.querySelector("[data-action=home]").click()');await new Promise(resolve=>setTimeout(resolve,120));

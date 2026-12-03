@@ -1,6 +1,14 @@
-# Real Media Launcher v0.15.5
+# Real Media Launcher v0.15.6
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
+
+## v0.15.6 — Phone remote follows the launcher ID
+
+The phone remote can use a permanent `.local` address derived from the launcher's existing unique ID, rather than a DHCP address. The PC advertises that name using mDNS while remote hosting is enabled. Remote settings display the ID and permanent address; the phone also has **Find launcher by ID**, available even in its offline cached shell. IP entry and existing launcher scanning remain available.
+
+Existing users: in **Mobile remote control**, leave the PIN blank, select **Refresh certificate** and save once. Download/trust that certificate on the phone using the Setup address, then open the **Permanent remote** address, pair once there, and install/bookmark the remote from that permanent address. The old IP-based shortcut is a separate browser origin and should be replaced. Subsequent DHCP changes keep the same name, certificate and pairing. New setups can use the permanent address immediately after certificate trust. See [remote identity setup](docs/REMOTE-IDENTITY.md).
+
+The phone and PC must share a network that permits mDNS (UDP 5353) and HTTPS remote traffic. Networks with client isolation or blocked multicast, and phones without `.local` resolution, require the IP fallback. No Internet discovery service or new firewall rule is installed. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.15.5 — Video startup recovery and phone reconnection
 

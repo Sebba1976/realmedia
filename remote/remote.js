@@ -13,8 +13,25 @@ async function api(route,data){
  finally{clearTimeout(timer);}
 }
 function message(value){$('status').textContent=value;}
-async function connect(){try{const result=await api('status');$('name').textContent=result.name;$('controls').hidden=false;$('pair').hidden=true;message('Connected');}catch(error){message(error.message);}}
-$('pair').onsubmit=async event=>{event.preventDefault();try{const result=await api('pair',{pin:$('pin').value});token=result.token;localStorage.setItem('realMediaRemoteToken',token);$('pin').value='';await connect();}catch(error){message(error.message);}};
+// Remember only the paired identity and its TLS-protected permanent origin; credentials never cross origins.
+
+let launcherId=localStorage.getItem('realMediaLauncherId')||'',permanent=localStorage.getItem('realMediaLauncherUrl')||'';
+function idHostname(id){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw Error('Enter the complete launcher ID shown on the PC');return 'rml-'+id.toLowerCase().replaceAll('-','')+'.local';}
+function showIdentity(){
+ $('launcherId').value=launcherId;$('launcherIdentity').textContent=launcherId?'Paired launcher ID: '+launcherId:'';
+ const link=$('permanentRemote');link.hidden=true;
+ try{const url=new URL(permanent);if(url.protocol==='https:'&&url.hostname===idHostname(launcherId)&&!url.username&&!url.password&&url.port===location.port){link.href=url.origin;link.hidden=url.origin===location.origin;}}catch{}
+}
+function rememberIdentity(result){
+ if(launcherId&&result.id!==launcherId)throw Error('This is a different launcher. Forget this device before pairing to another launcher.');
+ idHostname(result.id);launcherId=result.id;permanent=result.stableUrl||'';
+ localStorage.setItem('realMediaLauncherId',launcherId);localStorage.setItem('realMediaLauncherUrl',permanent);showIdentity();
+}
+$('identityForm').onsubmit=event=>{event.preventDefault();try{location.href='https://'+idHostname($('launcherId').value.trim())+':'+(location.port||'9292');}catch(error){message(error.message);}};
+showIdentity();
+
+async function connect(){try{const result=await api('status');rememberIdentity(result);$('name').textContent=result.name;$('controls').hidden=false;$('pair').hidden=true;message('Connected');}catch(error){message(error.message);}}
+$('pair').onsubmit=async event=>{event.preventDefault();try{const result=await api('pair',{pin:$('pin').value});rememberIdentity(result);token=result.token;localStorage.setItem('realMediaRemoteToken',token);$('pin').value='';await connect();}catch(error){message(error.message);}};
 async function send(action,extra={}){try{const result=await api('control',{action,...extra});message(result.result===false?'Complete the open app’s close confirmation, then try Home again.':'Connected');}catch(error){message(error.message);}}
 document.querySelectorAll('[data-action]').forEach(button=>button.onclick=()=>void send(button.dataset.action));
 // Closing the pad clears queued movement and removes the launcher pointer immediately.
@@ -33,7 +50,7 @@ pad.onpointercancel=event=>{points.delete(event.pointerId);multitouch=true;};
 setInterval(async()=>{if(busy||!token||!(dx||dy||scroll))return;busy=true;const action=scroll?'scroll':'move',x=dx,y=scroll||dy;dx=dy=scroll=0;try{await send(action,{dx:Math.max(-200,Math.min(200,Math.round(x))),dy:Math.max(-200,Math.min(200,Math.round(y)))});}finally{busy=false;}},60);
 $('scan').onclick=async()=>{try{message('Searching local network…');const result=await api('discover');$('instances').replaceChildren();for(const item of result.instances){const li=document.createElement('li'),a=document.createElement('a');a.textContent=item.name+(item.id===result.instances[0].id?' (current)':'');a.href=item.urls[0]||location.origin;li.append(a);$('instances').append(li);}message('Select a launcher. Each launcher requires its own PIN pairing.');}catch(error){message(error.message);}};
 $('addressForm').onsubmit=event=>{event.preventDefault();try{const url=new URL($('address').value);if(url.protocol!=='https:'||url.username||url.password)throw Error('Use an HTTPS launcher address');location.href=url.origin;}catch(error){message(error.message);}};
-$('forget').onclick=()=>{if(typeof closeMirror==='function')closeMirror();localStorage.removeItem('realMediaRemoteToken');token='';void connect();};
+$('forget').onclick=()=>{if(typeof closeMirror==='function')closeMirror();localStorage.removeItem('realMediaRemoteToken');localStorage.removeItem('realMediaLauncherId');localStorage.removeItem('realMediaLauncherUrl');token='';launcherId=permanent='';showIdentity();void connect();};
 let installEvent;window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installEvent=event;$('install').hidden=false;});$('install').onclick=async()=>{await installEvent?.prompt();$('install').hidden=true;};
 if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('/sw.js').catch(error=>message('Installation unavailable: '+error.message));
 // Reconnect after Wi-Fi recovers even when the phone never emits an online event.

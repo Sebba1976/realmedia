@@ -5,6 +5,7 @@
 
 const https=require('node:https'),http=require('node:http'),crypto=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),dgram=require('node:dgram');
 const {createCertificate}=require('./remote-tls.cjs');
+const {launcherHostname,advertiseLauncher}=require('./remote-identity.cjs');
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const {localAddress,networkAddresses,certificateWarning}=require('./remote-network.cjs');
 const addresses=()=>networkAddresses(os.networkInterfaces());
@@ -16,17 +17,19 @@ function validateAction(data){
  if(data.action==='move'||data.action==='scroll'||data.action==='screen-scroll')for(const key of ['dx','dy']){if(typeof data[key]!=='number'||!Number.isFinite(data[key]))throw Error('Invalid movement');result[key]=Math.max(-200,Math.min(200,Math.round(data[key])));}
  return result;
 }
-async function createRemoteServer({directory,onAction,onScreen,port=9292,setupPort=9291,discovery=true}){
+async function createRemoteServer({directory,onAction,onScreen,port=9292,setupPort=9291,discovery=true,identityDiscovery=true}){
  await fs.mkdir(directory,{recursive:true});
  const filename=path.join(directory,'remote-settings.json');
  let settings;
  try{settings=JSON.parse(await fs.readFile(filename,'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;settings={enabled:false,id:crypto.randomUUID(),name:os.hostname(),devices:[]};}
- let server,bootstrap,socket,error='',busy=false;
+ const hostname=launcherHostname(settings.id),stableUrl=`https://${hostname}:${port}`;
+ const stableReady=()=>{try{return !!new crypto.X509Certificate(settings.cert).checkHost(hostname);}catch{return false;}};
+ let server,bootstrap,socket,identity,error='',identityError='',busy=false;
  const peers=new Map(),attempts=new Map(),rates=new Map();
  let pairingQueue=Promise.resolve();
  const save=async()=>{const temp=filename+'.tmp';await fs.writeFile(temp,JSON.stringify(settings),{mode:0o600});await fs.rename(temp,filename);};
  const urls=()=>addresses().map(ip=>`https://${ip}:${port}`);
- const status=()=>({enabled:settings.enabled,running:!!server,error,certificateWarning:certificateWarning(settings.cert,addresses()),name:settings.name,urls:urls(),setupUrls:addresses().map(ip=>`http://${ip}:${setupPort}`),pairedDevices:settings.devices.length,fingerprint:settings.cert?new crypto.X509Certificate(settings.cert).fingerprint256:null});
+ const status=()=>({id:settings.id,hostname,stableUrl,stableSetupUrl:`http://${hostname}:${setupPort}`,stableReady:stableReady(),identityError,enabled:settings.enabled,running:!!server,error,certificateWarning:stableReady()?certificateWarning(settings.cert,[]):certificateWarning(settings.cert,addresses())||'Refresh the certificate once to enable the permanent launcher-ID address, then trust it on the phone.',name:settings.name,urls:urls(),setupUrls:addresses().map(ip=>`http://${ip}:${setupPort}`),pairedDevices:settings.devices.length,fingerprint:settings.cert?new crypto.X509Certificate(settings.cert).fingerprint256:null});
  const json=(res,code,value)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
  const body=async req=>{let result='';for await(const chunk of req){result+=chunk;if(Buffer.byteLength(result)>2048)throw Error('Request too large');}return JSON.parse(result||'{}');};
  const announce=()=>{if(socket)socket.send(Buffer.from(JSON.stringify({service:'real-media-remote-v1',id:settings.id,name:settings.name,urls:urls()})),49292,'239.255.55.55',()=>{});};
@@ -34,7 +37,7 @@ async function createRemoteServer({directory,onAction,onScreen,port=9292,setupPo
   if(!localAddress(req.socket.remoteAddress))return json(res,403,{error:'Local network access only'});
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'");
-  const allowedHosts=new Set(['localhost','127.0.0.1',...addresses()]);
+  const allowedHosts=new Set(['localhost','127.0.0.1',hostname,...addresses()]);
   let origin;try{origin=new URL('https://'+req.headers.host);}catch{return json(res,403,{error:'Invalid host'});}
   if(!allowedHosts.has(origin.hostname)||origin.port!==String(port)||req.headers.origin&&req.headers.origin!==origin.origin)return json(res,403,{error:'Origin denied'});
   const route=req.url.split('?')[0];
@@ -49,12 +52,12 @@ async function createRemoteServer({directory,onAction,onScreen,port=9292,setupPo
     if(!/^\d{4}$/.test(data.pin)||derived!==settings.pinHash)return json(res,401,{error:'Incorrect PIN'});
     const token=crypto.randomBytes(32).toString('base64url');
     const write=pairingQueue.then(async()=>{if(settings.devices.length>=50)throw Error('Device limit reached. Revoke devices in launcher.');settings.devices.push({hash:hash(token),created:now});await save();});pairingQueue=write.catch(()=>{});await write;
-    return json(res,200,{token,name:settings.name,id:settings.id});
+    return json(res,200,{token,name:settings.name,id:settings.id,stableUrl:stableReady()?stableUrl:null});
    }
    if(route.startsWith('/api/')){
     const token=req.headers.authorization?.replace(/^Bearer /,'');
     if(!token||!settings.devices.some(device=>device.hash===hash(token)))return json(res,401,{error:'Pair this device using the launcher PIN'});
-    if(req.method==='GET'&&route==='/api/status')return json(res,200,{name:settings.name,id:settings.id});
+    if(req.method==='GET'&&route==='/api/status')return json(res,200,{name:settings.name,id:settings.id,stableUrl:stableReady()?stableUrl:null});
     if(req.method==='GET'&&route==='/api/screen'){
      if(!onScreen)return json(res,409,{error:'Screen preview unavailable'});
      const frame=await onScreen();res.writeHead(200,{'Content-Type':'image/jpeg','Cache-Control':'no-store, private','Vary':'Authorization','X-Remote-Frame':frame.id});return res.end(frame.image);
@@ -75,19 +78,20 @@ async function createRemoteServer({directory,onAction,onScreen,port=9292,setupPo
    res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache'});res.end(await fs.readFile(path.join(__dirname,'../remote',assets[route])));
   }catch(e){if(!res.headersSent)json(res,400,{error:e.message});else res.end();}
  };
- const stop=async()=>{if(socket){try{socket.close();}catch{}socket=null;}for(const s of [server,bootstrap])if(s){s.closeAllConnections();await new Promise(resolve=>s.close(resolve));}server=null;bootstrap=null;};
+ const stop=async()=>{identity?.stop();identity=null;identityError='';if(socket){try{socket.close();}catch{}socket=null;}for(const s of [server,bootstrap])if(s){s.closeAllConnections();await new Promise(resolve=>s.close(resolve));}server=null;bootstrap=null;};
  const start=async()=>{
   if(!settings.enabled||server)return;
-  if(!settings.key||!settings.cert){Object.assign(settings,createCertificate(['localhost','127.0.0.1',...addresses()]));await save();}
+  if(!settings.key||!settings.cert){Object.assign(settings,createCertificate(['localhost','127.0.0.1',hostname,...addresses()]));await save();}
   const listen=s=>new Promise((resolve,reject)=>{s.once('error',reject);s.listen(s===server?port:setupPort,'0.0.0.0',resolve);});
   try{
    server=https.createServer({key:settings.key,cert:settings.cert},(req,res)=>void handle(req,res));server.requestTimeout=5000;server.headersTimeout=5000;await listen(server);
    bootstrap=http.createServer((req,res)=>{
     if(!localAddress(req.socket.remoteAddress)){res.writeHead(403);return res.end('Local network access only');}
     if(req.url==='/certificate.crt'){res.writeHead(200,{'Content-Type':'application/x-x509-ca-cert','Content-Disposition':'attachment; filename="Real-Media-Remote.crt"'});return res.end(settings.cert);}
-    res.writeHead(200,{'Content-Type':'text/html','X-Content-Type-Options':'nosniff'});res.end('<meta name="viewport" content="width=device-width"><h1>Real Media Remote setup</h1><p>Install and trust this local certificate on this device, then open the HTTPS remote address shown in the launcher. Compare its SHA-256 fingerprint with the launcher first.</p><p><a href="/certificate.crt">Download certificate</a></p><p>iPhone/iPad: install the downloaded profile in Settings, then enable full trust under General → About → Certificate Trust Settings. Android: install it as a CA certificate under Security → Encryption & credentials. Laptop: import into your trusted root certificates.</p>');
+    res.writeHead(200,{'Content-Type':'text/html','X-Content-Type-Options':'nosniff'});res.end('<meta name="viewport" content="width=device-width"><h1>Real Media Remote setup</h1><p>Install and trust this local certificate on this device, then open the HTTPS remote address shown in the launcher. Compare its SHA-256 fingerprint with the launcher first.</p><p><a href="/certificate.crt">Download certificate</a></p><p>Launcher ID: '+settings.id+'. After trusting the certificate, use the permanent address: <a href="'+stableUrl+'">'+stableUrl+'</a>. Pair and install the remote from that address so it survives IP changes. If this is an older certificate, refresh it once in the launcher first.</p><p>iPhone/iPad: install the downloaded profile in Settings, then enable full trust under General → About → Certificate Trust Settings. Android: install it as a CA certificate under Security → Encryption & credentials. Laptop: import into your trusted root certificates.</p>');
    });await listen(bootstrap);
    if(discovery){socket=dgram.createSocket({type:'udp4',reuseAddr:true});socket.on('error',e=>{error='Discovery unavailable: '+e.message;});socket.on('message',data=>{try{const peer=JSON.parse(data);if(peer.service==='real-media-remote-v1'&&peer.id!==settings.id&&typeof peer.name==='string'&&Array.isArray(peer.urls)&&peer.urls.every(url=>/^https:\/\/\d+\.\d+\.\d+\.\d+:\d+$/.test(url))){if(peers.size<100||peers.has(peer.id))peers.set(peer.id,{id:peer.id,name:peer.name.slice(0,100),urls:peer.urls,seen:Date.now()});}else if(peer.query)announce();}catch{}});socket.bind(49292,()=>{try{socket.addMembership('239.255.55.55');socket.setMulticastTTL(1);socket.send(Buffer.from('{"query":true}'),49292,'239.255.55.55',()=>{});announce();}catch(e){error=e.message;}});}
+   if(identityDiscovery){try{identity=advertiseLauncher({id:settings.id,addresses,onError:e=>{identityError='Permanent-address discovery unavailable: '+e.message;}});}catch(e){identityError='Permanent-address discovery unavailable: '+e.message;}}
    error='';
   }catch(e){error=e.message;await stop();throw e;}
  };
