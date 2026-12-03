@@ -1,6 +1,12 @@
-# Real Media Launcher v0.15.3
+# Real Media Launcher v0.15.4
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
+
+## v0.15.4 — GitHub setup without working WinGet
+
+SETUP-GITHUB.cmd now checks PATH, standard CLI locations and a cached project-local portable copy before offering installation. If WinGet cannot start (including the Windows "no package identity" error) or installation fails, setup downloads the official GitHub CLI ZIP, verifies its published SHA-256 checksum, checks archive paths and validates the executable. No administrator access or system PATH change is needed for the portable fallback. GitHub credential-helper configuration is now local to this repository.
+
+See [setup troubleshooting](docs/GITHUB-SETUP.md#if-winget-fails-or-reports-no-package-identity). `node scripts/github-cli.cjs` bootstraps just the CLI; it does not sign in or publish anything. Review/commit project changes before running the full setup again. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.15.3 — Guided GitHub repository setup
 

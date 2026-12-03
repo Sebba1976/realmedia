@@ -26,7 +26,7 @@ function fixture(t,changes={}){
   if(endpoint.endsWith('/dispatches')&&changes.dispatchFails)return {code:1,stdout:'',stderr:'Forbidden (HTTP 403)'};
   return ok();
  };
- const options={root,options:{owner:'owner',name:'launcher'},environment:{APPDATA:path.join(root,'profile')},command,exists:()=>false,ask:async message=>changes.cancel?'CANCEL':message.includes('Install GitHub.cli')?'yes':'CONNECT',save:value=>{saved.push(value);return {note:'local-reference',filename:'app-settings',url:'https://github.com/'+value.repository};},output:message=>messages.push(message),delay:async()=>{}};
+ const options={root,options:{owner:'owner',name:'launcher'},environment:{APPDATA:path.join(root,'profile')},command,exists:()=>false,findPortable:()=>'',installPortable:async()=>path.join(root,'portable-fixture','gh.exe'),ask:async message=>changes.cancel?'CANCEL':message.includes('Install GitHub CLI')?'yes':'CONNECT',save:value=>{saved.push(value);return {note:'local-reference',filename:'app-settings',url:'https://github.com/'+value.repository};},output:message=>messages.push(message),delay:async()=>{}};
  return {root,calls,saved,messages,options};
 }
 test('repository and remote validation rejects command-like names and credential URLs',()=>{
@@ -66,11 +66,28 @@ test('saving the source preserves updater preferences and backs up a replaced so
 });
 
 test('missing CLI/browser login is delegated to official tools without passing a password/token',async t=>{
- const f=fixture(t,{cliMissing:true,authMissing:true});await setupGitHub(f.options);assert.ok(f.calls.some(call=>call.file==='winget'&&call.args.includes('GitHub.cli')));const login=f.calls.find(call=>call.args[0]==='auth'&&call.args[1]==='login');assert.ok(login.args.includes('--web'));assert.ok(login.args.includes('repo,workflow'));assert.equal(login.args.includes('--with-token'),false);
+ const f=fixture(t,{cliMissing:true,authMissing:true});await setupGitHub(f.options);assert.ok(f.calls.some(call=>call.file==='winget'&&call.args.includes('GitHub.cli')));const login=f.calls.find(call=>call.args[0]==='auth'&&call.args[1]==='login');assert.ok(login.args.includes('--web'));assert.equal(login.extra.env.GH_PROMPT_DISABLED,'1');assert.ok(login.args.includes('repo,workflow'));assert.equal(login.args.includes('--with-token'),false);
 });
 test('an invalid existing session token stops before browser login and never appears in output',async t=>{
  const f=fixture(t,{authMissing:true});f.options.environment.GH_TOKEN='fixture-not-a-real-token';await assert.rejects(setupGitHub(f.options),/token already set/);assert.equal(f.calls.some(call=>call.args[0]==='auth'&&call.args[1]==='login'),false);assert.equal(f.messages.join(' ').includes('fixture-not-a-real-token'),false);assert.equal(f.saved.length,0);
 });
 test('malformed existing updater settings are not overwritten',t=>{
  const f=fixture(t),folder=path.join(f.root,'invalid-profile');fs.mkdirSync(folder);const filename=path.join(folder,'app-updates.json');fs.writeFileSync(filename,'not valid json');assert.throws(()=>saveConnection({root:f.root,appDirectory:folder,repository:'owner/launcher'}));assert.equal(fs.readFileSync(filename,'utf8'),'not valid json');
+});
+
+test('unusable WinGet falls back to the official portable installer without a WinGet install attempt',async t=>{
+ const f=fixture(t),base=f.options.command;let installed=0;
+ f.options.command=(file,args,extra)=>{if(file==='gh'&&args[0]==='--version')return {code:1,stdout:'',stderr:''};if(file==='winget')return {code:1,stdout:'',stderr:'The process has no package identity'};return base(file,args,extra);};
+ f.options.installPortable=async()=>{installed++;return path.join(f.root,'portable','gh.exe');};
+ await setupGitHub(f.options);assert.equal(installed,1);assert.equal(f.calls.some(call=>call.file==='winget'&&call.args[0]==='install'),false);assert.ok(f.messages.some(message=>message.includes('WinGet cannot start')));
+});
+test('a failed WinGet installation also uses portable fallback',async t=>{
+ const f=fixture(t),base=f.options.command;let installed=0;
+ f.options.command=(file,args,extra)=>{if(file==='gh'&&args[0]==='--version')return {code:1,stdout:'',stderr:''};if(file==='winget')return {code:args[0]==='--version'?0:1,stdout:'',stderr:''};return base(file,args,extra);};
+ f.options.installPortable=async()=>{installed++;return path.join(f.root,'portable','gh.exe');};await setupGitHub(f.options);assert.equal(installed,1);assert.ok(f.messages.some(message=>message.includes('WinGet installation failed')));
+});
+test('credential helpers remain repository-local and safely quote portable paths',async t=>{
+ const f=fixture(t),base=f.options.command,exe=path.join(f.root,"CLI's tools",'gh.exe');f.options.findPortable=()=>exe;f.options.exists=file=>file===exe;
+ f.options.command=(file,args,extra)=>file==='gh'&&args[0]==='--version'?{code:1,stdout:'',stderr:''}:base(file,args,extra);await setupGitHub(f.options);
+ const helper=f.calls.find(call=>call.file==='git'&&call.args.includes('--add')&&call.args.includes('credential.https://github.com.helper'));assert.ok(helper.args.includes('--local'));assert.ok(helper.args.at(-1).includes("'\"'\"'"));assert.equal(f.calls.some(call=>call.args.includes('--global')||(call.args[0]==='auth'&&call.args[1]==='setup-git')),false);
 });
