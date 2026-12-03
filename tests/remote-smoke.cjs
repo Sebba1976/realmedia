@@ -35,8 +35,16 @@ else{
   await fs.writeFile(path.join(output,'phone-trackpad.png'),(await window.webContents.capturePage()).toPNG());
   window.setContentSize(768,1024);await new Promise(resolve=>setTimeout(resolve,100));await fs.writeFile(path.join(output,'tablet.png'),(await window.webContents.capturePage()).toPNG());
   await window.reload();await new Promise(resolve=>setTimeout(resolve,500));assert.equal(await window.webContents.executeJavaScript('document.querySelector("#controls").hidden'),false);
+  // A hung request releases trackpad input; restarting the host keeps the existing pairing valid.
+
+  await window.webContents.executeJavaScript(`window.realFetch=window.fetch;window.fetch=(url,options)=>url==='/api/control'?new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Timed out','AbortError')))):window.realFetch(url,options);dx=10;`);
+  await new Promise(resolve=>setTimeout(resolve,8300));assert.equal(await window.webContents.executeJavaScript('busy'),false,'A lost request cannot permanently lock the pad');
+  assert.match(await window.webContents.executeJavaScript('document.querySelector("#status").textContent'),/Cannot reach/);
+  await window.webContents.executeJavaScript('window.fetch=window.realFetch;true');await first.stop();await window.webContents.executeJavaScript('send("up")');
+  assert.match(await window.webContents.executeJavaScript('document.querySelector("#status").textContent'),/Cannot reach/);
+  await first.start();await window.webContents.executeJavaScript('connect()');assert.equal(await window.webContents.executeJavaScript('document.querySelector("#status").textContent'),'Connected');
   await first.configure({enabled:true,revoke:true});await window.webContents.executeJavaScript('connect()');assert.equal(await window.webContents.executeJavaScript('document.querySelector("#pair").hidden'),false);
-  console.log('PASS phone/tablet remote rendering, secure context, service worker, PIN pairing, saved token reload, revocation, buttons, trackpad and two-instance UDP discovery');
+  console.log('PASS phone/tablet remote rendering, secure context, service worker, PIN pairing, saved token reload, timeout recovery, host restart, revocation, buttons, trackpad and two-instance UDP discovery');
   window.destroy();await first.stop();await second.stop();clearTimeout(timeout);app.exit(0);
  }).catch(async error=>{console.error(error.stack);window?.destroy();await first?.stop();await second?.stop();clearTimeout(timeout);app.exit(1);});
 }

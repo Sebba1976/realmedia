@@ -1,6 +1,12 @@
-# Real Media Launcher v0.15.4
+# Real Media Launcher v0.15.5
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
+
+## v0.15.5 — Video startup recovery and phone reconnection
+
+A video that does not advance after eight seconds receives one precise seek at its existing position. This preserves the opening and respects Pause/Back. Network buffering receives up to 30 seconds before recording a diagnostic. A remaining stall writes `playback-startup.json` in the active app data folder, containing engine state without media paths or credentials. The reported problem files still require a live retest.
+
+Mobile remote control now lists physical network adapters first, flags certificates that no longer cover current addresses, and bounds phone requests so a lost connection cannot lock the trackpad. After installing this version, open **Mobile remote control**, leave your PIN blank and select **Save and restart remote**. Open the current home-network Remote address on the phone. If there is a certificate warning, use **Refresh certificate**, save, then download and trust it again from the current Setup address. Refreshing changes certificate trust while retaining paired-device credentials. Check that Windows allows the launcher on your private network if even the HTTP Setup address is unreachable. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.15.4 — GitHub setup without working WinGet
 

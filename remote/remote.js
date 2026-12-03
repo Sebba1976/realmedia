@@ -4,7 +4,14 @@
 
 const $=id=>document.getElementById(id);
 let token=localStorage.getItem('realMediaRemoteToken')||'',busy=false,dx=0,dy=0,scroll=0;
-async function api(route,data){const response=await fetch('/api/'+route,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+token,...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store'});const result=await response.json();if(response.status===401){if(typeof closeMirror==='function')closeMirror();$('controls').hidden=true;$('pair').hidden=false;throw Error(result.error);}if(!response.ok)throw Error(result.error);return result;}
+// Bound each request so a sleeping phone or lost Wi-Fi cannot leave the trackpad busy forever.
+
+async function api(route,data){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000),credential=token;
+ try{const response=await fetch('/api/'+route,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+credential,...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:controller.signal});const result=await response.json();if(response.status===401){if(credential===token){if(typeof closeMirror==='function')closeMirror();$('controls').hidden=true;$('pair').hidden=false;}throw Error(result.error);}if(!response.ok)throw Error(result.error);return result;}
+ catch(error){if(error.name==='AbortError'||error instanceof TypeError)throw Error('Cannot reach the launcher. Open Mobile remote control on the PC and reopen its current Remote address here. Check the Setup address if a certificate warning appears.');throw error;}
+ finally{clearTimeout(timer);}
+}
 function message(value){$('status').textContent=value;}
 async function connect(){try{const result=await api('status');$('name').textContent=result.name;$('controls').hidden=false;$('pair').hidden=true;message('Connected');}catch(error){message(error.message);}}
 $('pair').onsubmit=async event=>{event.preventDefault();try{const result=await api('pair',{pin:$('pin').value});token=result.token;localStorage.setItem('realMediaRemoteToken',token);$('pin').value='';await connect();}catch(error){message(error.message);}};
@@ -29,4 +36,7 @@ $('addressForm').onsubmit=event=>{event.preventDefault();try{const url=new URL($
 $('forget').onclick=()=>{if(typeof closeMirror==='function')closeMirror();localStorage.removeItem('realMediaRemoteToken');token='';void connect();};
 let installEvent;window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installEvent=event;$('install').hidden=false;});$('install').onclick=async()=>{await installEvent?.prompt();$('install').hidden=true;};
 if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('/sw.js').catch(error=>message('Installation unavailable: '+error.message));
+// Reconnect after Wi-Fi recovers even when the phone never emits an online event.
+
+setInterval(()=>{if(!document.hidden&&token&&!busy)void connect();},10000);
 window.addEventListener('online',()=>void connect());document.addEventListener('visibilitychange',()=>{if(!document.hidden)void connect();});void connect();

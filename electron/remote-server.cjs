@@ -6,8 +6,8 @@
 const https=require('node:https'),http=require('node:http'),crypto=require('node:crypto'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),dgram=require('node:dgram');
 const {createCertificate}=require('./remote-tls.cjs');
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
-const localAddress=value=>{const ip=String(value).replace(/^::ffff:/,'');return /^(10\.|127\.|192\.168\.|169\.254\.)/.test(ip)||/^172\.(1[6-9]|2\d|3[01])\./.test(ip)||/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip);};
-const addresses=()=>Object.values(os.networkInterfaces()).flat().filter(x=>x.family==='IPv4'&&!x.internal&&localAddress(x.address)).map(x=>x.address);
+const {localAddress,networkAddresses,certificateWarning}=require('./remote-network.cjs');
+const addresses=()=>networkAddresses(os.networkInterfaces());
 const actions=new Set(['up','down','left','right','ok','back','home','move','click','scroll','screen-tap','screen-scroll','menu','hide-pointer']);
 function validateAction(data){
  if(!data||!actions.has(data.action))throw Error('Unsupported remote action');
@@ -26,7 +26,7 @@ async function createRemoteServer({directory,onAction,onScreen,port=9292,setupPo
  let pairingQueue=Promise.resolve();
  const save=async()=>{const temp=filename+'.tmp';await fs.writeFile(temp,JSON.stringify(settings),{mode:0o600});await fs.rename(temp,filename);};
  const urls=()=>addresses().map(ip=>`https://${ip}:${port}`);
- const status=()=>({enabled:settings.enabled,running:!!server,error,name:settings.name,urls:urls(),setupUrls:addresses().map(ip=>`http://${ip}:${setupPort}`),pairedDevices:settings.devices.length,fingerprint:settings.cert?new crypto.X509Certificate(settings.cert).fingerprint256:null});
+ const status=()=>({enabled:settings.enabled,running:!!server,error,certificateWarning:certificateWarning(settings.cert,addresses()),name:settings.name,urls:urls(),setupUrls:addresses().map(ip=>`http://${ip}:${setupPort}`),pairedDevices:settings.devices.length,fingerprint:settings.cert?new crypto.X509Certificate(settings.cert).fingerprint256:null});
  const json=(res,code,value)=>{res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
  const body=async req=>{let result='';for await(const chunk of req){result+=chunk;if(Buffer.byteLength(result)>2048)throw Error('Request too large');}return JSON.parse(result||'{}');};
  const announce=()=>{if(socket)socket.send(Buffer.from(JSON.stringify({service:'real-media-remote-v1',id:settings.id,name:settings.name,urls:urls()})),49292,'239.255.55.55',()=>{});};
