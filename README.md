@@ -1,6 +1,12 @@
-# Real Media Launcher v0.15.8
+# Real Media Launcher v0.15.9
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
+
+## v0.15.9 — Set up a second development computer
+
+[SETUP-LAPTOP.ps1](SETUP-LAPTOP.ps1) bootstraps a Windows x64 laptop from the existing Sebba1976/realmedia repository. Install Git and Node.js 24 first; the script clones main, optionally sets repository-local commit identity, installs locked dependencies, prepares the verified player and runs checks. It can be copied/downloaded as a standalone file before the laptop has a checkout. It refuses dirty, mismatched or non-main existing folders and never stages, commits, pushes or resets work.
+
+See [the two-computer setup and handoff guide](docs/TWO-COMPUTERS.md) for exact laptop commands and the desktop/laptop workflow. Commit **and push** before switching computers, then fetch/fast-forward the same branch before editing elsewhere. Unfinished work can travel on a shared feature branch without triggering a main-branch release. App data, local media paths, API keys and pairing remain separate per computer. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.15.8 — Remote PWA automatically refreshes
 
