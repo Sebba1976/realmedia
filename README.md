@@ -1,6 +1,12 @@
-# Real Media Launcher v0.15.9
+# Real Media Launcher v0.16.0
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
+
+## v0.16.0 — Publish verified releases on clean runners
+
+Release verification now reads a small identity record written by the packaging hook on every Windows build. It no longer depends on electron-builder's optional builder-effective-config.yaml, whose absence on clean GitHub runners blocked 0.15.8/0.15.9 publication after their draft installers uploaded. App ID, original icon, installer settings, source/version, unpacked native helpers and playback runtime checks remain enforced; missing or stale identity records fail safely. The record includes only selected identity settings, never publishing credentials.
+
+The existing 0.15.9 draft was independently downloaded and verified, including all asset hashes, installer manifest checksum, committed source, compiled icon, helper layout/runtimes and actual packaged helper behavior, then published as latest. Its public update feed and live updater detection were confirmed. The obsolete 0.15.8 draft remains untouched; 0.15.7 failed tests before an installer was produced. Commit/push this 0.16.0 source fix to enable the corrected guard in future GitHub builds. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.15.9 — Set up a second development computer
 

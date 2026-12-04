@@ -2,14 +2,16 @@
 
 // Reject a hosted build with changed Windows identity or missing external native helpers before publishing.
 
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),asar=require('@electron/asar'),yaml=require('js-yaml');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),asar=require('@electron/asar');
 function checkWindowsPackage(root=path.resolve(__dirname,'..')){
  const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')),base=pkg.build;
- const output=path.resolve(root,base.directories.output),effective=yaml.load(fs.readFileSync(path.join(output,'builder-effective-config.yaml'),'utf8'));
+ const output=path.resolve(root,base.directories.output),resources=path.join(output,'win-unpacked','resources');
+ const effective=JSON.parse(fs.readFileSync(path.join(resources,'windows-build-identity.json'),'utf8'));
+ assert.equal(effective.version,pkg.version,'Build identity record must match the source version');
  assert.equal(effective.appId,base.appId,'Release must keep the existing Windows app ID');
  assert.equal(effective.win.icon,base.win.icon,'Release must keep the existing icon');
  assert.deepEqual(effective.nsis,base.nsis,'Release must keep installer and shortcut behavior');
- const resources=path.join(output,'win-unpacked','resources'),archive=path.join(resources,'app.asar');
+ const archive=path.join(resources,'app.asar');
  const packed=JSON.parse(asar.extractFile(archive,'package.json'));
  assert.equal(packed.version,pkg.version,'Packaged version must match source');
  for(const file of ['electron/launch-session.ps1','electron/video-host.ps1','electron/network-probe.ps1']){

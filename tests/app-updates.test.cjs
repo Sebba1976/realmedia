@@ -48,6 +48,7 @@ test('release publishing keeps existing versions immutable and fails on API erro
 test('the local build hook retains existing publisher/signature configuration',async t=>{
  const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os'),hook=require('../scripts/update-build-metadata.cjs');
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'rml-update-meta-'));assert.equal(path.dirname(directory),os.tmpdir());t.after(()=>fs.rm(directory,{recursive:true,force:true}));
- const context={electronPlatformName:'win32',appOutDir:directory,packager:{getResourcesDir:()=>directory}};await hook(context);const filename=path.join(directory,'app-update.yml');assert.equal(JSON.parse(await fs.readFile(filename,'utf8')).updaterCacheDirName,'real-media-launcher-updater');
+ const context={electronPlatformName:'win32',appOutDir:directory,packager:{getResourcesDir:()=>directory,appInfo:{id:'com.realapps.medialauncher',version:require('../package.json').version},config:{win:{icon:'icons/icon.ico'},nsis:{oneClick:false}}}};await hook(context);const filename=path.join(directory,'app-update.yml');assert.equal(JSON.parse(await fs.readFile(filename,'utf8')).updaterCacheDirName,'real-media-launcher-updater');
+ const identity=JSON.parse(await fs.readFile(path.join(directory,'windows-build-identity.json'),'utf8'));assert.equal(identity.appId,'com.realapps.medialauncher');assert.equal(identity.version,require('../package.json').version);assert.deepEqual(Object.keys(identity).sort(),['appId','nsis','version','win']);
  const original='provider: github\npublisherName: Existing Publisher\n';await fs.writeFile(filename,original);await hook(context);assert.equal(await fs.readFile(filename,'utf8'),original);
 });

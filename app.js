@@ -5,7 +5,7 @@ const extGroup=n=>{const e=n.split('.').pop().toLowerCase();if(artworkPrefs.file
 
 function fileGroup(name,relative){const group=extGroup(name);return ['movies','series'].includes(group)&&RealMediaSeries.episodeInfo({name,path:relative}).identified?'series':group}
 const makeId=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random()}`;
-const APP_VERSION='0.15.9';
+const APP_VERSION='0.16.0';
 let artworkPrefs={online:false,tmdbKey:'',filetypes:{},filetypeImages:{},filetypeGroups:{}};let artworkBusy=false;
 let appearance={theme:'midnight',colors:{}},appearanceBeforeEdit=null;
 const THEME_PRESETS={

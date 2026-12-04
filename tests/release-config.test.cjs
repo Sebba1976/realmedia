@@ -21,7 +21,9 @@ test('the package gate rejects identity drift and missing real unpacked helpers'
  for(const file of ['electron/main.cjs','electron/launch-session.cjs','electron/windows-shortcuts.cjs','icons/icon.ico','electron/launch-session.ps1','electron/video-host.ps1','electron/network-probe.ps1']){write(path.join(root,file),'fixture '+file);write(path.join(input,file),'fixture '+file);}
  fs.mkdirSync(resources,{recursive:true});await asar.createPackageWithOptions(input,path.join(resources,'app.asar'),{unpack:'*.ps1'});
  write(path.join(resources,'mpv/mpv.exe'),'fixture');write(path.join(resources,'app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe'),'fixture');
- const effective=path.join(root,'dist/builder-effective-config.yaml');write(effective,JSON.stringify(pkg.build));assert.equal(checkWindowsPackage(root),true);
- write(effective,JSON.stringify({...pkg.build,appId:'wrong.app.id'}));assert.throws(()=>checkWindowsPackage(root),/existing Windows app ID/);write(effective,JSON.stringify(pkg.build));
+ const effective=path.join(resources,'windows-build-identity.json'),identity={...pkg.build,version:pkg.version};write(effective,JSON.stringify(identity));assert.equal(fs.existsSync(path.join(root,'dist/builder-effective-config.yaml')),false);assert.equal(checkWindowsPackage(root),true);
+ write(effective,JSON.stringify({...identity,appId:'wrong.app.id'}));assert.throws(()=>checkWindowsPackage(root),/existing Windows app ID/);write(effective,JSON.stringify(identity));
+ write(effective,JSON.stringify({...identity,version:'0.0.0'}));assert.throws(()=>checkWindowsPackage(root),/Build identity record/);write(effective,JSON.stringify(identity));
+ fs.unlinkSync(effective);assert.throws(()=>checkWindowsPackage(root),/windows-build-identity/);write(effective,JSON.stringify(identity));
  fs.unlinkSync(path.join(resources,'app.asar.unpacked/electron/launch-session.ps1'));assert.throws(()=>checkWindowsPackage(root),/ENOENT/);
 });
