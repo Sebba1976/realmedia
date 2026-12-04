@@ -5,7 +5,7 @@
 const {spawn} = require('node:child_process');
 const {once} = require('node:events');
 const fs = require('node:fs/promises'), path = require('node:path'), assert = require('node:assert/strict');
-const {createLaunchSession} = require('../electron/launch-session.cjs');
+const {createLaunchSession} = require(process.env.RML_PACKAGED_APP?path.join(process.env.RML_PACKAGED_APP,'electron','launch-session.cjs'):'../electron/launch-session.cjs');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const fixtures = [], sessions = [];
 (async () => {

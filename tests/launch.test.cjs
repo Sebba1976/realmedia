@@ -37,7 +37,7 @@ async function setup(){
   setBounds(bounds){this.bounds=bounds}
  }
  const electron={
-  app:{whenReady:()=>Promise.resolve(),on(){},quit(){},getPath:()=>'/tmp/test-rml'},
+  app:{setAppUserModelId:id=>assert.equal(id,'com.realapps.medialauncher'),whenReady:()=>Promise.resolve(),on(){},quit(){},getPath:()=>'/tmp/test-rml'},
   BrowserWindow:FakeWindow,WebContentsView:FakeView,
   ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},
   dialog:{showOpenDialog:async()=>({canceled:true}),showErrorBox(){}},shell,

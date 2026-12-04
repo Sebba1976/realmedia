@@ -16,6 +16,9 @@ function bump(root=path.resolve(__dirname,'..')){
  replace('index.html',`Version ${old}</div>`,`Version ${next}</div>`);
  replace('README.md',`# Real Media Launcher v${old}`,`# Real Media Launcher v${next}`);
  const worker=read('sw.js');if(!/const CACHE='[^']+'/.test(worker))throw Error('Service-worker version marker missing');changes.set('sw.js',worker.replace(/const CACHE='[^']+'/,`const CACHE='real-media-launcher-${next}'`));
+ // Keep the phone shell's worker revision in sync so every shipped change triggers its update lifecycle.
+
+ const remoteWorker=read('remote/sw.js');if(!/const CACHE='real-media-remote-[^']+'/.test(remoteWorker))throw Error('Remote service-worker version marker missing');changes.set('remote/sw.js',remoteWorker.replace(/const CACHE='real-media-remote-[^']+'/,`const CACHE='real-media-remote-${next}'`));
  for(const [file,content]of changes)fs.writeFileSync(path.join(root,file),content);
  console.log(`Iteration ${old} → ${next}`);return next;
 }

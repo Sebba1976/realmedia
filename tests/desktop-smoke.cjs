@@ -23,7 +23,7 @@ app.whenReady().then(async()=>{
  const filename=path.join(root,'electron/main.cjs');
  const mod=new Module(filename,module);mod.filename=filename;mod.paths=Module._nodeModulePaths(path.dirname(filename));
  const originalRequire=mod.require.bind(mod);
- mod.require=id=>id==='electron'?{...electron,protocol:{registerSchemesAsPrivileged(){},handle(){}},BrowserWindow:HiddenWindow,powerMonitor:{getSystemIdleTime:()=>0},app:{getPath:()=>path.join(work,'profile'),whenReady:()=>({then(){}}),on(){}}}:originalRequire(id);
+ mod.require=id=>id==='electron'?{...electron,protocol:{registerSchemesAsPrivileged(){},handle(){}},BrowserWindow:HiddenWindow,powerMonitor:{getSystemIdleTime:()=>0},app:{setAppUserModelId:id=>assert.equal(id,'com.realapps.medialauncher'),getPath:()=>path.join(work,'profile'),whenReady:()=>({then(){}}),on(){}}}:originalRequire(id);
  mod._compile((await fs.readFile(filename,'utf8'))+'\nmodule.exports={scanFolder,lookupArtwork,showReturnButton,restore,attachWindow(win){mainWindow=win},getOverlay(){return homeOverlay},seriesArtwork};',filename);
  const native=mod.exports;
  const {createPreview}=require('../electron/media-preview.cjs');

@@ -1,6 +1,12 @@
-# Real Media Launcher v0.15.6
+# Real Media Launcher v0.15.8
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
+
+## v0.15.7 — Restore Windows release identity and app tracking
+
+The hosted release configuration now inherits the normal Windows build settings. Earlier hosted builds omitted the original icon/app ID, native helper unpacking and resource rules. This caused the generic Electron icon and could make app launches report **Automatic close unavailable**. The existing icon, app ID, installer options and external helpers are retained in both build paths. A post-build package check blocks publication when identity or required resources are wrong.
+
+Windows taskbar identity now explicitly matches the original installer. Existing user Start menu/taskbar links pointing to this exact installed executable have only their identity/icon repaired in place; names, paths, targets, arguments and other apps' links are retained. Missing links are not recreated or forcibly pinned. If an earlier update already removed a pin, pin the corrected Setup installation once. Full installer-cycle pin retention still requires testing on your Windows account. Library, app tiles, preferences and external apps are not reset. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.15.6 — Phone remote follows the launcher ID
 

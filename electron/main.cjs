@@ -1,6 +1,11 @@
 'use strict';
 const {app,BrowserWindow,BaseWindow,WebContentsView,ipcMain,dialog,shell,Menu,globalShortcut,powerMonitor,nativeImage,screen,protocol,net,desktopCapturer} = require('electron');
 const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+// Match the existing installer shortcut identity so Windows keeps the launcher in its pinned taskbar group.
+
+const WINDOWS_APP_ID='com.realapps.medialauncher';
+if(process.platform==='win32')app.setAppUserModelId(WINDOWS_APP_ID);
+
 const {spawn}=require('node:child_process');
 const {validAppId,listStoreApps,storeIdFromPath}=require('./windows-apps.cjs');
 const {createPreview,imageExtensions}=require('./media-preview.cjs');
@@ -506,6 +511,12 @@ async function lookupArtworkUncached({title,artist='',album='',year=null,group,t
  return {confident:true,title:match.title,artwork:`https://coverartarchive.org/release/${match.id}/front-500`,source:'MusicBrainz / Cover Art Archive'};
 }
 app.whenReady().then(()=>{
+ // A former release used Electron's default identity. Keep existing Start/taskbar links at their paths.
+
+ if(process.platform==='win32'&&app.isPackaged&&!process.env.PORTABLE_EXECUTABLE_FILE){
+  const roaming=process.env.APPDATA;
+  void require('./windows-shortcuts.cjs').repairWindowsShortcuts({shell,executable:app.getPath('exe'),appId:WINDOWS_APP_ID,directories:roaming?[path.join(roaming,'Microsoft/Windows/Start Menu/Programs'),path.join(roaming,'Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar')]:[]}).catch(error=>console.warn('Shortcut repair:',error.message));
+ }
  if(protocol?.handle)protocol.handle('rml-photo',request=>photoSource.handle(request));
  ipcMain.handle('photo:open',(_,root,relative)=>photoSource.open(root,relative));
  ipcMain.handle('photo:release',(_,url)=>photoSource.release(url));

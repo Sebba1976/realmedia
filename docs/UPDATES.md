@@ -26,6 +26,8 @@ The Windows app update workflow checks whether that version is already published
 
 The workflow runs on Windows with Node 24. It downloads the existing checksum-pinned mpv runtime and its notices. No local TMDB key or publishing credential is committed or automatically bundled by this workflow. Existing installations retain their saved keys and preferences.
 
+Release builds inherit package.json's Windows build block, including the original app ID/icon, installer options, file allowlist and native-helper unpack rules. Only publishing/source metadata and exclusion of developer-local defaults differ. After uploading to the draft, check-windows-package verifies the effective identity, helper files outside ASAR, playback runtimes and source/version consistency; failure prevents the final Publish step. This fixes the earlier custom-config replacement that lost these settings. Normal in-app NSIS updates use its existing keep-shortcuts mechanism. Windows runtime identity matches the original installer, and matching existing user shortcuts are repaired in place without deleting/recreating links or changing other applications. Pins already deleted by a preceding build need one-time manual restoration.
+
 For a manual CI-style publish, `npm run release:windows` requires UPDATES_REPOSITORY in owner/repository form and a GH_TOKEN able to publish there. Prefer the checked-in workflow so the draft is published only after its build/upload succeeds. Never put that token in package.json, local app update settings or a distributed executable.
 
 ## Private source repositories
