@@ -52,7 +52,17 @@ $('scan').onclick=async()=>{try{message('Searching local network…');const resu
 $('addressForm').onsubmit=event=>{event.preventDefault();try{const url=new URL($('address').value);if(url.protocol!=='https:'||url.username||url.password)throw Error('Use an HTTPS launcher address');location.href=url.origin;}catch(error){message(error.message);}};
 $('forget').onclick=()=>{if(typeof closeMirror==='function')closeMirror();localStorage.removeItem('realMediaRemoteToken');localStorage.removeItem('realMediaLauncherId');localStorage.removeItem('realMediaLauncherUrl');token='';launcherId=permanent='';showIdentity();void connect();};
 let installEvent;window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installEvent=event;$('install').hidden=false;});$('install').onclick=async()=>{await installEvent?.prompt();$('install').hidden=true;};
-if('serviceWorker'in navigator&&isSecureContext)navigator.serviceWorker.register('/sw.js').catch(error=>message('Installation unavailable: '+error.message));
+// Check while open and on wake/reconnection; offline failures do not disturb controls or saved pairing.
+
+let remoteRegistration,remoteUpdateCheck;
+if('serviceWorker'in navigator&&isSecureContext)remoteRegistration=navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>null);
+async function checkRemoteUpdates(){
+ if(document.hidden||!remoteRegistration||remoteUpdateCheck)return;
+ remoteUpdateCheck=(async()=>{try{const registration=await remoteRegistration;if(registration)await registration.update();}catch{}finally{remoteUpdateCheck=null;}})();
+ await remoteUpdateCheck;
+}
+setInterval(()=>void checkRemoteUpdates(),30000);
+window.addEventListener('online',()=>void checkRemoteUpdates());document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkRemoteUpdates();});
 // Reconnect after Wi-Fi recovers even when the phone never emits an online event.
 
 setInterval(()=>{if(!document.hidden&&token&&!busy)void connect();},10000);

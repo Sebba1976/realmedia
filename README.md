@@ -2,6 +2,12 @@
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
 
+## v0.15.8 — Remote PWA automatically refreshes
+
+Open phone remotes check for a new interface every 30 seconds, when brought back to the foreground, and when the network reconnects. Once the PC has the updated launcher, the PWA caches the complete new shell and automatically reloads open remote windows once. Pairing and the saved launcher ID remain intact. A failed/offline download keeps the working version; controls and mirror frames are never cached. Remote reloads affect the phone interface, not playback on the PC.
+
+Every version:next now advances the remote service-worker revision too, so future layout/functionality changes trigger this process. Already-open older remotes may need one close/reopen for their browser to check for this first upgrade. Suspended phones update when resumed; they need the launcher reachable and certificate trusted. This is a local update check, not an Internet push service. The pending 0.15.7 fixes are retained. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
+
 ## v0.15.7 — Restore Windows release identity and app tracking
 
 The hosted release configuration now inherits the normal Windows build settings. Earlier hosted builds omitted the original icon/app ID, native helper unpacking and resource rules. This caused the generic Electron icon and could make app launches report **Automatic close unavailable**. The existing icon, app ID, installer options and external helpers are retained in both build paths. A post-build package check blocks publication when identity or required resources are wrong.
