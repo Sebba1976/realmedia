@@ -1,7 +1,7 @@
 {
   "name": "real-media-launcher",
   "productName": "Real Media Launcher",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "private": true,
   "description": "Full-screen media hub and Windows launcher",
   "main": "electron/main.cjs",
@@ -57,6 +57,7 @@
     "asarUnpack": [
       "node_modules/ffmpeg-static/**",
       "electron/launch-session.ps1",
+      "electron/window-mode.ps1",
       "electron/video-host.ps1",
       "electron/network-probe.ps1"
     ],

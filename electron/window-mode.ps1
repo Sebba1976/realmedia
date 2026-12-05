@@ -21,6 +21,17 @@ public static class RmlWindows {
   [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hwnd);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr info);
+  [StructLayout(LayoutKind.Sequential)] public struct Rect {public int left,top,right,bottom;}
+  [StructLayout(LayoutKind.Sequential)] public struct MonitorInfo {public int size;public Rect monitor,work;public uint flags;}
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out Rect r);
+  [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h,uint flags);
+  [DllImport("user32.dll",CharSet=CharSet.Auto)] public static extern bool GetMonitorInfo(IntPtr h,ref MonitorInfo info);
+  [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+  public static bool IsFullscreen(IntPtr h) {
+    SetThreadDpiAwarenessContext(new IntPtr(-4));Rect r;var m=new MonitorInfo{size=Marshal.SizeOf(typeof(MonitorInfo))};
+    if(!GetWindowRect(h,out r)||!GetMonitorInfo(MonitorFromWindow(h,2),ref m))return false;
+    return Math.Abs(r.left-m.monitor.left)<=2&&Math.Abs(r.top-m.monitor.top)<=2&&Math.Abs(r.right-m.monitor.right)<=2&&Math.Abs(r.bottom-m.monitor.bottom)<=2;
+  }
   public static IntPtr[] Windows() {
     var found = new System.Collections.Generic.List<IntPtr>();
     EnumWindows((hwnd, unused) => { if(IsWindowVisible(hwnd)) found.Add(hwnd); return true; }, IntPtr.Zero);
@@ -61,9 +72,12 @@ while ([DateTime]::UtcNow -lt $deadline) {
   Start-Sleep -Milliseconds 200
 }
 if ($found -eq [IntPtr]::Zero) { [Console]::Out.WriteLine('NOT_FOUND'); exit 3 }
-[RmlWindows]::ShowWindow($found, 3) | Out-Null
+# A browser can already honor --start-fullscreen; do not maximise or toggle it back out with F11.
+
+$alreadyFullscreen = $Mode -eq 'fullscreen' -and [RmlWindows]::IsFullscreen($found)
+if (!$alreadyFullscreen) { [RmlWindows]::ShowWindow($found, 3) | Out-Null }
 [RmlWindows]::BringWindowToTop($found) | Out-Null
-if ($Mode -eq 'fullscreen') {
+if ($Mode -eq 'fullscreen' -and !$alreadyFullscreen) {
   # F11 works in Chrome/Edge and some media players; applications may ignore it.
   [void][RmlWindows]::SetForegroundWindow($found)
   Start-Sleep -Milliseconds 450

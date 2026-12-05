@@ -2,7 +2,7 @@
 
 // Cache only the remote shell; authentication and commands always require the live launcher.
 
-const CACHE='real-media-remote-0.16.0',ASSETS=['/','/remote.js','/mirror.js','/remote.css','/manifest.webmanifest','/icon.svg'];
+const CACHE='real-media-remote-0.16.1',ASSETS=['/','/remote.js','/mirror.js','/remote.css','/manifest.webmanifest','/icon.svg'];
 
 // Activate only after the complete replacement shell is cached; a failed download keeps the old worker.
 

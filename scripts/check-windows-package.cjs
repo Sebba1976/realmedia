@@ -14,7 +14,7 @@ function checkWindowsPackage(root=path.resolve(__dirname,'..')){
  const archive=path.join(resources,'app.asar');
  const packed=JSON.parse(asar.extractFile(archive,'package.json'));
  assert.equal(packed.version,pkg.version,'Packaged version must match source');
- for(const file of ['electron/launch-session.ps1','electron/video-host.ps1','electron/network-probe.ps1']){
+ for(const file of ['electron/launch-session.ps1','electron/window-mode.ps1','electron/video-host.ps1','electron/network-probe.ps1']){
   const name=file.split('/').join(path.sep);
   assert.equal(asar.statFile(archive,name).unpacked,true,'Native helper must be outside ASAR: '+file);
   assert.ok(fs.readFileSync(path.join(resources,'app.asar.unpacked',file)).equals(fs.readFileSync(path.join(root,file))),'Native helper must match source: '+file);

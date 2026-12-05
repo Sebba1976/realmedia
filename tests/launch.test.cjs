@@ -131,6 +131,7 @@ test('same mode embeds inside the existing fullscreen window, preserving home',a
  assert.equal(env.views[0].options.webPreferences.sandbox,true);
  assert.equal(env.views[0].options.webPreferences.nodeIntegration,false);
  assert.equal(env.views[0].options.webPreferences.preload,undefined);
+ assert.equal(env.views[0].options.webPreferences.partition,'persist:streaming-sites');
  assert.equal(env.windows[0].fullScreen,true);
  assert.equal(env.views[0].bounds.y,86);
  assert.equal(env.views[0].webContents.openHandler({url:'https://example.org/another'}).action,'deny');
@@ -164,13 +165,17 @@ test('Store shortcuts activate a validated stable app ID through Windows',async(
  await assert.rejects(env.handlers.get('shortcut:launch')(null,{kind:'store',appId:'bad!App & calc',url:'store'}),/Select an installed/);
 });
 
-test('external fullscreen mode invokes documented Edge kiosk flags',async()=>{
+test('external fullscreen uses a normal persistent Edge window and native F11 helper',async()=>{
  const env=await setup();
  const result=await env.handlers.get('shortcut:launch')(null,{url:'https://example.org',mode:'fullscreen'});
  assert.equal(result.type,'external-fullscreen-edge');
- assert.equal(env.processes.length,1);
- assert.ok(env.processes[0].exe.endsWith('msedge.exe'));
- assert.equal(env.processes[0].args.join(' '),'--kiosk https://example.org --edge-kiosk-type=fullscreen --no-first-run');
+ assert.equal(env.processes.length,2);
+ assert.equal(env.processes[0].exe,'powershell.exe');assert.ok(env.processes[0].args.includes('fullscreen'));
+ assert.ok(env.processes[1].exe.endsWith('msedge.exe'));
+ assert.equal(env.processes[1].args.join(' '),'--new-window --start-fullscreen https://example.org --no-first-run');
+ assert.equal(result.windowModeWatcherStarted,true);assert.deepEqual(env.processes[0].child.stdin.writes,[String(result.pid)+'\n']);
+ assert.equal(env.processes[1].args.some(value=>/kiosk|inprivate|incognito|guest|user-data-dir/.test(value)),false);
+ assert.equal(env.sessions.length,1,'Home tracking remains active');
  assert.equal(env.views.length,0);
  assert.deepEqual(env.opened,[]);
 });

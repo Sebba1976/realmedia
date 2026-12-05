@@ -1,6 +1,12 @@
-# Real Media Launcher v0.16.0
+# Real Media Launcher v0.16.1
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
+
+## v0.16.1 — Keep website sign-ins in external full-screen
+
+Website tiles saved as External full-screen now use a normal Edge profile with a new full-screen window, rather than InPrivate kiosk mode. The user confirmed Prime Video uses that option; kiosk's disposable storage explained its repeated sign-in. Existing tiles keep their saved mode and require no recreation. Sign in once after updating: previous kiosk credentials were not retained. Normal Edge, the default browser and embedded streaming view have separate browser profiles; sessions can still expire according to the site and browser privacy policies.
+
+The existing Windows helper provides a focused F11 fallback when needed, skips toggling already-full-screen windows, and is now correctly unpacked for installed builds. Home/Alt-F4 continue to close only the tracked window. Explicit native-app Kiosk mode remains available with a clearer sign-in warning. No passwords/cookies are copied, no browser privacy policy is changed, and no DRM scripts or security settings are modified. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.16.0 — Publish verified releases on clean runners
 

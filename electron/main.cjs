@@ -282,7 +282,8 @@ function windowsExecutablePath(raw){
 async function prepareWindowMode(mode,executable){
  if(mode==='normal')return null;
  const effectiveMode=mode==='kiosk'?'fullscreen':mode;
- const helper=spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'window-mode.ps1'),'-Mode',effectiveMode,'-ProcessName',path.win32.basename(executable)],{shell:false,windowsHide:true,stdio:['pipe','pipe','ignore']});
+ const helperPath=path.join(__dirname,'window-mode.ps1').replace(/app\.asar([\\/])/,'app.asar.unpacked$1');
+ const helper=spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',helperPath,'-Mode',effectiveMode,'-ProcessName',path.win32.basename(executable)],{shell:false,windowsHide:true,stdio:['pipe','pipe','ignore']});
  let buffer='',ready=false,settled=false,closed=false;
  let resolveReady;
  const waitReady=new Promise(resolve=>{resolveReady=resolve});
@@ -322,10 +323,17 @@ async function launch(input){
   if(mode==='fullscreen'){
    const edge=await findEdge();
    if(!edge)throw Error('Microsoft Edge was not found. Choose Inside launcher or External normal.');
-   // Edge supports this documented full-screen signage/kiosk mode on Windows.
-   const child=spawn(edge,['--kiosk',url,'--edge-kiosk-type=fullscreen','--no-first-run'],{shell:false,detached:false,stdio:'ignore',windowsHide:false});
-   child.once('error',err=>{dialog.showErrorBox('Could not start Edge',String(err.message||err))});
-   return {type:'external-fullscreen-edge',monitored:false,pid:child.pid};
+   // A normal Edge profile retains sign-ins. Kiosk mode is InPrivate and discards them on close.
+
+   const watcher=await prepareWindowMode('fullscreen',edge);
+   const child=spawn(edge,['--new-window','--start-fullscreen',url,'--no-first-run'],{shell:false,detached:false,stdio:'ignore',windowsHide:false});
+   if(watcher){
+    watcher.onClosed=()=>{if(!returnHomePromise)restore()};
+    watcher.onStatus=status=>mainWindow?.webContents.send('shortcut:window-status',{status});
+    watcher.sendPid(child.pid||0);
+   }
+   child.once('error',err=>{watcher?.stop();dialog.showErrorBox('Could not start Edge',String(err.message||err))});
+   return {type:'external-fullscreen-edge',monitored:!!watcher,windowModeWatcherStarted:!!watcher,pid:child.pid};
   }
   if(mode==='new'){await shell.openExternal(url);return {type:'external-browser',monitored:false}}
   throw Error('Unknown website launch mode');
