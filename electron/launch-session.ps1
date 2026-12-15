@@ -52,7 +52,7 @@ public static class LaunchWindow {
   else if(action=="browserBack") input=new[]{Keyboard(18,false),Keyboard(37,false),Keyboard(37,true),Keyboard(18,true)};
   else if(action=="move"||action=="scroll") input=new[]{new Input{type=0,data=new Data{mouse=new Mouse{x=action=="move"?x:0,y=action=="move"?y:0,data=action=="scroll"?unchecked((uint)y):0,flags=action=="move"?1u:0x800u}}}};
   else if(action=="click") input=new[]{new Input{data=new Data{mouse=new Mouse{flags=2}}},new Input{data=new Data{mouse=new Mouse{flags=4}}}};
-  else {ushort key;switch(action){case "up":key=38;break;case "down":key=40;break;case "left":key=37;break;case "right":key=39;break;case "ok":key=13;break;case "back":key=27;break;default:throw new Exception("Unsupported input");} input=new[]{Keyboard(key,false),Keyboard(key,true)};}
+  else {ushort key;switch(action){case "volume-up":key=175;break;case "volume-down":key=174;break;case "play-pause":key=179;break;case "up":key=38;break;case "down":key=40;break;case "left":key=37;break;case "right":key=39;break;case "ok":key=13;break;case "back":key=27;break;default:throw new Exception("Unsupported input");} input=new[]{Keyboard(key,false),Keyboard(key,true)};}
   if(SendInput((uint)input.Length,input,Marshal.SizeOf(typeof(Input)))!=input.Length){if(action=="home"||action=="browserBack")SendInput(1,new[]{Keyboard(18,true)},Marshal.SizeOf(typeof(Input)));throw new Exception("Windows input denied");}
  }
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
@@ -76,6 +76,21 @@ foreach ($handle in [LaunchWindow]::Windows()) { $before[$handle] = $true }
 $line = [Console]::ReadLine()
 if (!$line) { exit }
 $config = $line | ConvertFrom-Json
+# A dedicated private session can send only media keys without focusing or tracking another app window.
+
+if ($config.systemMedia) {
+ while ($null -ne ($mediaLine = [Console]::ReadLine())) {
+  if ($mediaLine -eq 'STOP') { break }
+  try {
+   if (!$mediaLine.StartsWith('INPUT ')) { throw 'Unsupported command' }
+   $mediaAction = ($mediaLine.Substring(6) | ConvertFrom-Json).action
+   if ($mediaAction -notin @('volume-up','volume-down','play-pause')) { throw 'Unsupported media key' }
+   [LaunchWindow]::Inject($mediaAction,0,0)
+   [Console]::WriteLine('INPUT_OK')
+  } catch { [Console]::WriteLine('DENIED') }
+ }
+ exit
+}
 $associatedExe = if ($config.file) { [LaunchWindow]::Association([IO.Path]::GetExtension($config.file)) } elseif ($config.protocol) { [LaunchWindow]::Association($config.protocol) } else { '' }
 $target = [IntPtr]::Zero
 $ownerId = 0

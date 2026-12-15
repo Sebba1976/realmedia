@@ -39,3 +39,12 @@ test('a missing native helper degrades safely without blocking the launch', asyn
   const result = await createLaunchSession({launcherPid: 12, spawn: () => {queueMicrotask(() => child.emit('error', Error('Unavailable'))); return child;}});
   assert.equal(result, null); assert.equal(killed, true);
 });
+
+// Exercise the real media-only pipe without pressing any volume/play keys on the developer's PC.
+
+test('Windows media-only helper rejects window input and arbitrary commands', {skip:process.platform!=='win32'}, async()=>{
+ const session=await createLaunchSession({spawn:require('node:child_process').spawn,launcherPid:process.pid,target:{systemMedia:true}});
+ assert.ok(session,'The packaged PowerShell helper starts');
+ try{session.arm();assert.equal(await session.input({action:'click'}),'DENIED');assert.equal(await session.close('CLOSE'),'DENIED');}
+ finally{session.stop();}
+});

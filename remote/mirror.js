@@ -31,11 +31,11 @@ async function refreshMirror(){
  if(!mirrorOpen||document.hidden||!token)return;
  const generation=mirrorGeneration;mirrorRequest=new AbortController();
  try{const response=await fetch('/api/screen',{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:mirrorRequest.signal});if(!response.ok){const error=await response.json();if(response.status===401){closeMirror();void connect();}throw Error(error.error);}
-  const blob=await response.blob();if(!mirrorOpen||generation!==mirrorGeneration)return;const url=URL.createObjectURL(blob),previous=mirrorURL;mirrorURL=url;$('mirrorImage').src=url;await $('mirrorImage').decode();if(!mirrorOpen||generation!==mirrorGeneration){if(previous)URL.revokeObjectURL(previous);return;}mirrorFrame=response.headers.get('X-Remote-Frame')||'';if(previous)URL.revokeObjectURL(previous);$('mirrorStatus').textContent='Tap · Two fingers scroll · Pinch to zoom · Drag to pan';
- }catch(error){if(error.name!=='AbortError')$('mirrorStatus').textContent=error.message;}
+  const blob=await response.blob();if(!mirrorOpen||generation!==mirrorGeneration)return;const url=URL.createObjectURL(blob),previous=mirrorURL;mirrorURL=url;$('mirrorImage').src=url;await $('mirrorImage').decode();if(!mirrorOpen||generation!==mirrorGeneration){if(previous)URL.revokeObjectURL(previous);return;}mirrorFrame=response.headers.get('X-Remote-Frame')||'';if(previous)URL.revokeObjectURL(previous);$('mirrorStatus').textContent='';$('mirrorStatus').hidden=true;$('mirrorSurface').style.aspectRatio=$('mirrorImage').naturalWidth+'/'+$('mirrorImage').naturalHeight;applyMirrorZoom();
+ }catch(error){if(error.name!=='AbortError'){$('mirrorStatus').textContent=error.message;$('mirrorStatus').hidden=false;if(error instanceof TypeError){connectionState(false);message('Cannot reach the launcher. Find it by name or saved address.');}}}
  finally{if(mirrorOpen&&generation===mirrorGeneration&&!document.hidden)mirrorTimer=setTimeout(refreshMirror,500);}
 }
-$('toggleMirror').onclick=()=>{if(mirrorOpen){closeMirror();return;}mirrorOpen=true;$('mirrorSection').hidden=false;resetMirrorZoom();document.body.classList.add('mirroring');$('toggleMirror').setAttribute('aria-expanded','true');void refreshMirror();};$('closeMirror').onclick=closeMirror;
+$('toggleMirror').onclick=()=>{if(!isConnected){openConnection();return;}if(mirrorOpen){closeMirror();showControls();return;}showControls();selectedView='mirror';$('controls').hidden=true;$('connectionPanel').hidden=true;mirrorOpen=true;$('mirrorSection').hidden=false;resetMirrorZoom();document.body.classList.add('mirroring');$('toggleMirror').setAttribute('aria-expanded','true');void refreshMirror();};$('closeMirror').onclick=()=>{closeMirror();showControls();};
 
 // Ignore letterboxing and map each tap to the visible image rather than the surrounding phone screen.
 

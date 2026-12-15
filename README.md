@@ -1,4 +1,10 @@
-# Real Media Launcher v0.16.1
+# Real Media Launcher v0.16.2
+
+## v0.16.2 — Friendly remote names and compact controls
+
+Mobile remote settings now offer **Use Custom Name** (for example Living Room), with the PC network name used when unticked. The phone title opens connection/search, Mirror screen, Shortcuts and Forget options. Working controls hide pairing/connection clutter and include volume and play/pause. Shortcuts copies pinned Home tile images and styling, adapts to the display, and returns to controls after selection.
+
+Recovery probes remembered names/addresses without needing the previous host. The installed HTTPS shell caches those tools; browsers cannot enumerate every unknown LAN PC. A certificate-free HTTP remote is available for a trusted home network, retaining PIN/token checks. Bookmark that route: full offline PWA caching still requires trusted HTTPS. Existing HTTPS, identity and credentials are retained. See [remote setup and limitations](docs/REMOTE-IDENTITY.md). BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 An installable Windows media home screen, with the existing browser/PWA mode preserved.
 

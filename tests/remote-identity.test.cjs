@@ -3,10 +3,23 @@
 // Check stable identity and address refresh independently of real router multicast permissions.
 
 const test=require('node:test'),assert=require('node:assert/strict'),{EventEmitter}=require('node:events');
-const {launcherHostname,advertiseLauncher}=require('../electron/remote-identity.cjs');
+const {launcherHostname,customHostname,pcHostname,advertiseLauncher}=require('../electron/remote-identity.cjs');
 const id='11111111-2222-3333-4444-555555555555';
 test('the complete persistent ID gives a unique hostname without accepting arbitrary DNS names',()=>{
  assert.equal(launcherHostname(id),'rml-11111111222233334444555555555555.local');assert.equal(launcherHostname(id.toUpperCase()),launcherHostname(id));assert.throws(()=>launcherHostname('evil.example'));assert.throws(()=>launcherHostname('../anything'));
+});
+test('custom names are short readable aliases and PC names retain their network label',()=>{
+ assert.equal(customHostname('Living Room'),'rml-living-room.local');assert.equal(customHostname('Café TV'),'rml-cafe-tv.local');assert.equal(pcHostname('Media-PC'),'media-pc.local');
+ for(const name of ['', '!!!','x'.repeat(49),'Room\nTV'])assert.throws(()=>customHostname(name));assert.equal(pcHostname('not.a.host'),null);
+});
+test('duplicate aliases are stopped without losing the immutable identity or reacting to own previous IP',()=>{
+ const mdns=new EventEmitter(),sent=[],errors=[];let address='192.168.1.20',tick;
+ mdns.respond=(packet,callback)=>{sent.push(packet);callback?.();};mdns.destroy=()=>{};
+ const alias=customHostname('Living Room'),instance=advertiseLauncher({id,aliases:[alias],addresses:()=>[address],create:()=>mdns,onError:error=>errors.push(error.message),setTimer:fn=>{tick=fn;},clearTimer(){}});
+ mdns.emit('ready');address='192.168.1.40';tick();mdns.emit('response',{answers:[{name:alias,type:'A',ttl:30,data:'192.168.1.20'}]});assert.equal(errors.length,0);
+ mdns.emit('response',{answers:[{name:alias,type:'TXT',ttl:30,data:[Buffer.from('rml-id=other-launcher')]}]});assert.match(errors[0],/already in use/);
+ const count=sent.length;mdns.emit('query',{questions:[{name:alias,type:'A'}]});assert.equal(sent.length,count);
+ mdns.emit('query',{questions:[{name:launcherHostname(id),type:'A'}]});assert.equal(sent.length,count+1);instance.stop();
 });
 test('mDNS follows changed addresses, ignores unrelated queries and shuts down cleanly',()=>{
  const mdns=new EventEmitter(),sent=[],errors=[];let address='192.168.1.20',tick,destroyed=false;

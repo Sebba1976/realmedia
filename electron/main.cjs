@@ -55,8 +55,23 @@ const remoteScreen=createRemoteScreen({getTarget:remoteScreenTarget});
 
 // Only the fixed, authenticated command set can cross from the LAN into desktop controls.
 
+let systemMediaSession;
+async function systemMediaKey(action){
+ if(!systemMediaSession)systemMediaSession=createLaunchSession({spawn,launcherPid:process.pid,target:{systemMedia:true}}).then(session=>{if(!session)throw Error('Windows media controls unavailable');session.arm();return session;}).catch(error=>{systemMediaSession=null;throw error;});
+ const session=await systemMediaSession,status=await session.input(action);
+ if(status!=='INPUT_OK'){session.stop();systemMediaSession=null;throw Error('Windows media controls unavailable');}return true;
+}
 function remoteController(){
- if(!remoteControllerPromise)remoteControllerPromise=createRemoteServer({directory:path.join(app.getPath('userData'),'remote-control'),onScreen:()=>remoteScreen.frame(),onAction:async action=>{remotePlayback=true;nativePlayer?.remoteInput();mainWindow?.webContents.send('player:remote');
+ if(!remoteControllerPromise)remoteControllerPromise=createRemoteServer({directory:path.join(app.getPath('userData'),'remote-control'),onScreen:()=>remoteScreen.frame(),onShortcuts:async()=>require('./remote-artwork.cjs').remoteArtwork(await mainWindow.webContents.executeJavaScript('remoteHomeSnapshot()'),(url,options)=>net.fetch(url,options)),onAction:async action=>{remotePlayback=true;nativePlayer?.remoteInput();mainWindow?.webContents.send('player:remote');
+  if(action.action==='shortcut'){
+   if((activeLaunch||remoteView)&&await returnHome(true)===false)return false;
+   if(nativePlayer?.state().videoVisible)await nativePlayer.command({action:'back'});
+   return mainWindow.webContents.executeJavaScript('remoteHomeActivate('+JSON.stringify(action.key)+')');
+  }
+  if(['volume-up','volume-down','play-pause'].includes(action.action)){
+   if(nativePlayer?.state().current){if(action.action==='play-pause')return nativePlayer.command({action:'pause'});return nativePlayer.command({action:'volume',value:Math.max(0,Math.min(100,(nativePlayer.state().volume||0)+(action.action==='volume-up'?5:-5)))});}
+   return systemMediaKey(action);
+  }
   if(action.action==='menu'){if((activeLaunch||remoteView)&&await returnHome()===false)return false;if(nativePlayer?.state().videoVisible)await nativePlayer.command({action:'back'});mainWindow?.webContents.send('remote:action',action);return true;}
   if(action.action==='hide-pointer'){mainWindow?.webContents.send('remote:action',action);return true;}
   if(action.action.startsWith('screen-'))return remoteScreen.input(action);
@@ -570,5 +585,5 @@ app.whenReady().then(()=>{
  globalShortcut.register('Control+Alt+H',()=>void returnHome());
  globalShortcut.register('Control+Alt+X',()=>app.quit());
 });
-app.on('will-quit',()=>{networkKeepalive.stop();playerOverlay?.stop();nativePlayer?.stop();void remoteControllerPromise?.then(controller=>controller.stop());activeLaunch?.stop();globalShortcut.unregisterAll();if(homeOverlay&&!homeOverlay.isDestroyed())homeOverlay.destroy()});
+app.on('will-quit',()=>{void systemMediaSession?.then(session=>session.stop()).catch(()=>{});networkKeepalive.stop();playerOverlay?.stop();nativePlayer?.stop();void remoteControllerPromise?.then(controller=>controller.stop());activeLaunch?.stop();globalShortcut.unregisterAll();if(homeOverlay&&!homeOverlay.isDestroyed())homeOverlay.destroy()});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});

@@ -16,6 +16,7 @@ if(!process.versions.electron){
   server=https.createServer(cert,(req,res)=>{
    res.setHeader('Cache-Control','no-store');const url=req.url.split('?')[0];
    if(url.startsWith('/api/')){res.setHeader('Content-Type','application/json');const paired=req.headers.authorization==='Bearer fixture-token';
+    if(url==='/api/identity')return res.end(JSON.stringify({id,name:'Fixture'}));
     if(url==='/api/pair')return res.end(JSON.stringify({token:'fixture-token',id,name:'Fixture'}));
     res.statusCode=paired?200:401;return res.end(JSON.stringify(paired?{id,name:'Fixture',stableUrl:null}:{error:'Pair this device'}));
    }

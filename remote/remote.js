@@ -6,33 +6,64 @@ const $=id=>document.getElementById(id);
 let token=localStorage.getItem('realMediaRemoteToken')||'',busy=false,dx=0,dy=0,scroll=0;
 // Bound each request so a sleeping phone or lost Wi-Fi cannot leave the trackpad busy forever.
 
-async function api(route,data){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000),credential=token;
- try{const response=await fetch('/api/'+route,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+credential,...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:controller.signal});const result=await response.json();if(response.status===401){if(credential===token){if(typeof closeMirror==='function')closeMirror();$('controls').hidden=true;$('pair').hidden=false;}throw Error(result.error);}if(!response.ok)throw Error(result.error);return result;}
- catch(error){if(error.name==='AbortError'||error instanceof TypeError)throw Error('Cannot reach the launcher. Open Mobile remote control on the PC and reopen its current Remote address here. Check the Setup address if a certificate warning appears.');throw error;}
- finally{clearTimeout(timer);}
-}
-function message(value){$('status').textContent=value;}
-// Remember only the paired identity and its TLS-protected permanent origin; credentials never cross origins.
+// Keep working controls compact; connection recovery remains accessible without a live host.
 
-let launcherId=localStorage.getItem('realMediaLauncherId')||'',permanent=localStorage.getItem('realMediaLauncherUrl')||'';
-function idHostname(id){if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))throw Error('Enter the complete launcher ID shown on the PC');return 'rml-'+id.toLowerCase().replaceAll('-','')+'.local';}
+let isConnected=false,selectedView='controls',connectionRequested=false,connectPromise,lastSearch=0,scanGeneration=0;
+const readSaved=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))||fallback;}catch{return fallback;}};
+let launcherId=localStorage.getItem('realMediaLauncherId')||'',permanent=localStorage.getItem('realMediaLauncherUrl')||'',lastName=localStorage.getItem('realMediaLauncherName')||'';
+let knownLaunchers=readSaved('realMediaKnownLaunchers',[]);if(!Array.isArray(knownLaunchers))knownLaunchers=[];
+function validId(id){return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id);}
+function idHostname(id){if(!validId(id))throw Error('Enter a launcher name or complete legacy ID');return 'rml-'+id.toLowerCase().replaceAll('-','')+'.local';}
+function nameHostname(value){const name=String(value||'').trim();if(!name||name.length>48)throw Error('Enter the launcher name shown on the PC');const slug=name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');if(!slug)throw Error('Include letters or numbers in the launcher name');return 'rml-'+slug+'.local';}
+function localHost(host){if(host==='localhost'||/^[a-z0-9-]+\.local$/.test(host))return true;const p=host.split('.').map(Number);return p.length===4&&p.every(n=>Number.isInteger(n)&&n>=0&&n<=255)&&(p[0]===10||p[0]===127||p[0]===192&&p[1]===168||p[0]===172&&p[1]>=16&&p[1]<=31||p[0]===169&&p[1]===254||p[0]===100&&p[1]>=64&&p[1]<=127);}
+function localOrigin(value){try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)&&localHost(url.hostname)&&!url.username&&!url.password&&!url.search&&!url.hash&&url.pathname==='/'?url.origin:null;}catch{return null;}}
+function rememberKnown(info,origin){
+ if(!validId(info.id))return;const candidates=[origin,info.namedUrl,info.stableUrl,...(info.urls||[])].map(localOrigin).filter(Boolean);
+ for(const candidate of candidates){knownLaunchers=knownLaunchers.filter(item=>item.origin!==candidate);knownLaunchers.unshift({origin:candidate,id:info.id,name:String(info.name||'Launcher').slice(0,80)});}
+ knownLaunchers=knownLaunchers.slice(0,40);localStorage.setItem('realMediaKnownLaunchers',JSON.stringify(knownLaunchers));
+}
+function closeMenu(){$('remoteMenu').hidden=true;$('remoteTitle').setAttribute('aria-expanded','false');}
+function showControls(){if(typeof closeMirror==='function')closeMirror();selectedView='controls';document.body.classList.remove('shortcuts','mirroring');$('shortcutsSection').hidden=true;$('controls').hidden=!isConnected;if(isConnected){connectionRequested=false;$('connectionPanel').hidden=true;}closeMenu();}
+function openConnection(){showControls();connectionRequested=true;$('connectionPanel').hidden=false;$('launcherId').focus();}
+function connectionState(value){isConnected=value;if(!value){showControls();$('controls').hidden=true;$('connectionPanel').hidden=false;}else{$('pair').hidden=true;$('connectionPanel').hidden=!connectionRequested;$('controls').hidden=selectedView!=='controls';}}
+function message(value){const text=value==='Connected'?'':String(value||'');$('status').textContent=text;$('status').hidden=!text;if(text&&!isConnected)$('connectionPanel').hidden=false;}
 function showIdentity(){
- $('launcherId').value=launcherId;$('launcherIdentity').textContent=launcherId?'Paired launcher ID: '+launcherId:'';
- const link=$('permanentRemote');link.hidden=true;
- try{const url=new URL(permanent);if(url.protocol==='https:'&&url.hostname===idHostname(launcherId)&&!url.username&&!url.password&&url.port===location.port){link.href=url.origin;link.hidden=url.origin===location.origin;}}catch{}
+ if(document.activeElement!==$('launcherId'))$('launcherId').value=lastName||'';$('launcherIdentity').textContent='';$('launcherIdentity').hidden=true;
+ $('name').textContent=lastName||'Choose launcher';const link=$('permanentRemote'),origin=localOrigin(permanent);link.hidden=!origin||origin===location.origin;if(origin)link.href=origin;
 }
 function rememberIdentity(result){
- if(launcherId&&result.id!==launcherId)throw Error('This is a different launcher. Forget this device before pairing to another launcher.');
- idHostname(result.id);launcherId=result.id;permanent=result.stableUrl||'';
- localStorage.setItem('realMediaLauncherId',launcherId);localStorage.setItem('realMediaLauncherUrl',permanent);showIdentity();
+ if(launcherId&&result.id!==launcherId)throw Error('This is a different launcher. Choose Forget this device from the title menu before pairing to it.');
+ if(!validId(result.id))throw Error('Invalid launcher identity');launcherId=result.id;lastName=String(result.name||'Launcher');permanent=result.namedUrl||result.stableUrl||'';
+ localStorage.setItem('realMediaLauncherId',launcherId);localStorage.setItem('realMediaLauncherName',lastName);localStorage.setItem('realMediaLauncherUrl',permanent);rememberKnown(result,location.origin);showIdentity();
 }
-$('identityForm').onsubmit=event=>{event.preventDefault();try{location.href='https://'+idHostname($('launcherId').value.trim())+':'+(location.port||'9292');}catch(error){message(error.message);}};
+async function api(route,data){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),route==='control'&&data?.action==='shortcut'?30000:8000),credential=token;
+ try{const response=await fetch('/api/'+route,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+credential,...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:controller.signal});const result=await response.json();if(response.status===401){if(credential===token){connectionState(false);$('pair').hidden=false;}throw Error(result.error);}if(!response.ok)throw Error(result.error);return result;}
+ catch(error){if(error.name==='AbortError'||error instanceof TypeError){const failure=Error('Cannot reach the launcher. Find it by name or search saved addresses below.');failure.reconnect=true;throw failure;}throw error;}
+ finally{clearTimeout(timer);}
+}
+async function probe(origin,route='identity'){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),1800);
+ try{const response=await fetch(origin+'/api/'+route,{cache:'no-store',credentials:'omit',signal:controller.signal});if(!response.ok)throw Error('Not available');const text=await response.text();if(text.length>65536)throw Error('Invalid discovery reply');return JSON.parse(text);}finally{clearTimeout(timer);}
+}
+async function connect(){
+ if(connectPromise)return connectPromise;
+ connectPromise=(async()=>{try{
+  const info=await probe(location.origin);if(!validId(info.id))throw Error('Invalid launcher identity');if(launcherId&&info.id!==launcherId)throw Error('The saved address now belongs to another launcher. Search by name below.');
+  if(!isSecureContext&&document.documentElement.dataset.remoteVersion&&info.remoteVersion&&document.documentElement.dataset.remoteVersion!==info.remoteVersion){location.reload();return;}
+  $('name').textContent=info.name;rememberKnown(info,location.origin);
+  if(!token){connectionState(false);$('pair').hidden=false;message('Enter the launcher PIN to pair this device.');return;}
+  const result=await api('status');rememberIdentity(result);connectionState(true);message('');
+ }catch(error){connectionState(false);message(error.message);if(launcherId&&Date.now()-lastSearch>30000)void findActiveLaunchers(true);}finally{connectPromise=null;}})();return connectPromise;
+}
+$('pair').onsubmit=async event=>{event.preventDefault();try{const result=await api('pair',{pin:$('pin').value});rememberIdentity(result);token=result.token;localStorage.setItem('realMediaRemoteToken',token);$('pin').value='';connectionRequested=false;if(connectPromise)await connectPromise;await connect();}catch(error){message(error.message);}};
+async function send(action,extra={}){if(!isConnected){openConnection();return false;}try{const result=await api('control',{action,...extra});if(result.result===false){connectionRequested=true;$('connectionPanel').hidden=false;message('Complete the PC app’s save/close confirmation, then try again.');return false;}message('');return true;}catch(error){if(error.reconnect)connectionState(false);else{connectionRequested=true;$('connectionPanel').hidden=false;}message(error.message);return false;}}
+$('remoteTitle').onclick=()=>{const open=$('remoteMenu').hidden;$('remoteMenu').hidden=!open;$('remoteTitle').setAttribute('aria-expanded',String(open));};
+$('showControls').onclick=showControls;$('showConnection').onclick=openConnection;$('shortcutsBack').onclick=showControls;
+$('identityForm').onsubmit=async event=>{event.preventDefault();connectionRequested=true;const value=$('launcherId').value.trim();try{if(!validId(value))nameHostname(value);const found=await findActiveLaunchers();const match=(found||[]).find(item=>String(item.name||'').toLowerCase()===value.toLowerCase()||item.id===value);if(match)location.href=match.origin;}catch(error){message(error.message);}};
 showIdentity();
+$('connectionTransport').textContent=isSecureContext?'Installed HTTPS remote: offline connection tools remain cached.':'No certificate needed on this local web connection. Bookmark it; full offline PWA caching needs trusted HTTPS.';
 
-async function connect(){try{const result=await api('status');rememberIdentity(result);$('name').textContent=result.name;$('controls').hidden=false;$('pair').hidden=true;message('Connected');}catch(error){message(error.message);}}
-$('pair').onsubmit=async event=>{event.preventDefault();try{const result=await api('pair',{pin:$('pin').value});rememberIdentity(result);token=result.token;localStorage.setItem('realMediaRemoteToken',token);$('pin').value='';await connect();}catch(error){message(error.message);}};
-async function send(action,extra={}){try{const result=await api('control',{action,...extra});message(result.result===false?'Complete the open app’s close confirmation, then try Home again.':'Connected');}catch(error){message(error.message);}}
 document.querySelectorAll('[data-action]').forEach(button=>button.onclick=()=>void send(button.dataset.action));
 // Closing the pad clears queued movement and removes the launcher pointer immediately.
 
@@ -47,10 +78,39 @@ pad.onpointerdown=event=>{event.preventDefault();pad.setPointerCapture(event.poi
 pad.onpointermove=event=>{const previous=points.get(event.pointerId);if(!previous)return;const x=event.clientX-previous.x,y=event.clientY-previous.y;travel+=Math.abs(x)+Math.abs(y);points.set(event.pointerId,{x:event.clientX,y:event.clientY});if(points.size>1)scroll-=y*3;else{dx+=x*1.5;dy+=y*1.5;}};
 pad.onpointerup=event=>{points.delete(event.pointerId);if(!points.size&&!multitouch&&travel<10&&Date.now()-start<400)void send('click');};
 pad.onpointercancel=event=>{points.delete(event.pointerId);multitouch=true;};
-setInterval(async()=>{if(busy||!token||!(dx||dy||scroll))return;busy=true;const action=scroll?'scroll':'move',x=dx,y=scroll||dy;dx=dy=scroll=0;try{await send(action,{dx:Math.max(-200,Math.min(200,Math.round(x))),dy:Math.max(-200,Math.min(200,Math.round(y)))});}finally{busy=false;}},60);
-$('scan').onclick=async()=>{try{message('Searching local network…');const result=await api('discover');$('instances').replaceChildren();for(const item of result.instances){const li=document.createElement('li'),a=document.createElement('a');a.textContent=item.name+(item.id===result.instances[0].id?' (current)':'');a.href=item.urls[0]||location.origin;li.append(a);$('instances').append(li);}message('Select a launcher. Each launcher requires its own PIN pairing.');}catch(error){message(error.message);}};
-$('addressForm').onsubmit=event=>{event.preventDefault();try{const url=new URL($('address').value);if(url.protocol!=='https:'||url.username||url.password)throw Error('Use an HTTPS launcher address');location.href=url.origin;}catch(error){message(error.message);}};
-$('forget').onclick=()=>{if(typeof closeMirror==='function')closeMirror();localStorage.removeItem('realMediaRemoteToken');localStorage.removeItem('realMediaLauncherId');localStorage.removeItem('realMediaLauncherUrl');token='';launcherId=permanent='';showIdentity();void connect();};
+setInterval(async()=>{if(busy||!isConnected||!token||!(dx||dy||scroll))return;busy=true;const action=scroll?'scroll':'move',x=dx,y=scroll||dy;dx=dy=scroll=0;try{await send(action,{dx:Math.max(-200,Math.min(200,Math.round(x))),dy:Math.max(-200,Math.min(200,Math.round(y)))});}finally{busy=false;}},60);
+// Offline discovery checks remembered names/addresses first, without requiring the old host or credentials.
+
+async function findActiveLaunchers(automatic=false){
+ lastSearch=Date.now();const generation=++scanGeneration;message('Searching saved launcher names and addresses…');
+ const candidates=new Set([location.origin,permanent,...knownLaunchers.map(item=>item.origin)].map(localOrigin).filter(Boolean));
+ const value=$('launcherId').value.trim();if(value){try{const host=validId(value)?idHostname(value):nameHostname(value);candidates.add(location.protocol+'//'+host+':'+(location.port||'9292'));if(/^[a-z0-9-]+$/i.test(value))candidates.add(location.protocol+'//'+value.toLowerCase()+'.local:'+(location.port||'9292'));}catch{}}
+ const queue=[...candidates],found=new Map();$('instances').replaceChildren();
+ const add=(info,origin)=>{if(!validId(info.id)||!localOrigin(origin))return;rememberKnown(info,origin);if(!found.has(info.id)){found.set(info.id,{...info,origin});const li=document.createElement('li'),link=document.createElement('a');link.textContent=String(info.name||'Launcher');link.href=origin;li.append(link);$('instances').append(li);}};
+ await Promise.all(Array.from({length:Math.min(4,queue.length)},async()=>{while(queue.length&&generation===scanGeneration){const origin=queue.shift();try{const info=await probe(origin);if(generation!==scanGeneration)return;add(info,origin);try{const result=await probe(origin,'discover');for(const peer of result.instances||[]){const target=localOrigin(peer.namedUrl)||localOrigin(peer.stableUrl)||(peer.urls||[]).map(localOrigin).find(Boolean);if(target)add(peer,target);}}catch{}}catch{}}}));
+ if(generation!==scanGeneration)return;
+ const remembered=found.get(launcherId);if(automatic&&remembered&&remembered.origin!==location.origin){location.replace(remembered.origin);return;}
+ message(found.size?'Choose an active launcher above.':'No saved launcher responded. Check that the PC is awake, or enter its name/address.');return [...found.values()];
+}
+$('scan').onclick=()=>{connectionRequested=true;$('connectionPanel').hidden=false;void findActiveLaunchers();};
+$('addressForm').onsubmit=event=>{event.preventDefault();const origin=localOrigin($('address').value);if(origin)location.href=origin;else message('Use the local HTTP or HTTPS address shown on the PC');};
+$('forget').onclick=()=>{if(typeof closeMirror==='function')closeMirror();for(const key of ['realMediaRemoteToken','realMediaLauncherId','realMediaLauncherUrl','realMediaLauncherName'])localStorage.removeItem(key);token=launcherId=permanent=lastName='';connectionRequested=false;showIdentity();connectionState(false);void connect();};
+
+// Build responsive Home tiles from the authenticated snapshot, never from executable arguments or HTML.
+
+async function showShortcuts(){
+ if(!isConnected){openConnection();return;}showControls();selectedView='shortcuts';$('controls').hidden=true;document.body.classList.add('shortcuts');$('shortcutsSection').hidden=false;$('shortcutsStatus').textContent='Loading shortcuts…';$('shortcutTiles').replaceChildren();
+ try{const model=await api('shortcuts');if(selectedView!=='shortcuts')return;for(const [key,value]of Object.entries(model.colors||{}))if(/^#[0-9a-f]{6}$/i.test(value))document.documentElement.style.setProperty('--home-'+key,value);
+  const allowed={tile:['backgroundColor','border','borderRadius','padding','color'],art:['background','border','borderRadius','aspectRatio','boxShadow'],title:['fontSize','fontWeight','margin'],image:['padding','objectFit']};
+  const style=(element,type,values)=>{for(const key of allowed[type])if(typeof values?.[key]==='string')element.style[key]=values[key];};
+  for(const item of model.items||[]){const tile=document.createElement('button');tile.className='remote-shortcut';tile.type='button';tile.setAttribute('aria-label',item.name);style(tile,'tile',item.styles?.tile);const art=document.createElement('div');art.className='shortcut-art';style(art,'art',item.styles?.art);const fallback=()=>{const span=document.createElement('span');span.className='glyph';span.textContent=item.glyph||'▶';art.replaceChildren(span);};
+   if(typeof item.image==='string'&&(/^(data:image\/(png|jpeg|webp|gif|avif);base64,|https?:\/\/)/i.test(item.image))){const image=document.createElement('img');image.src=item.image;image.alt='';image.referrerPolicy='no-referrer';image.loading='lazy';image.onerror=fallback;style(image,'image',item.styles?.image);art.append(image);}else fallback();
+   const title=document.createElement('h3');title.textContent=item.name;style(title,'title',item.styles?.title);tile.append(art,title);tile.onclick=async()=>{tile.disabled=true;const ok=await send('shortcut',{key:item.key});tile.disabled=false;if(ok)showControls();};$('shortcutTiles').append(tile);
+  }
+  $('shortcutsStatus').textContent=model.items?.length?'':'No items are pinned to Home.';
+ }catch(error){$('shortcutsStatus').textContent=error.message;if(error.reconnect){connectionState(false);message(error.message);}}
+}
+$('showShortcuts').onclick=()=>void showShortcuts();
 let installEvent;window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installEvent=event;$('install').hidden=false;});$('install').onclick=async()=>{await installEvent?.prompt();$('install').hidden=true;};
 // Check while open and on wake/reconnection; offline failures do not disturb controls or saved pairing.
 
@@ -65,5 +125,5 @@ setInterval(()=>void checkRemoteUpdates(),30000);
 window.addEventListener('online',()=>void checkRemoteUpdates());document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkRemoteUpdates();});
 // Reconnect after Wi-Fi recovers even when the phone never emits an online event.
 
-setInterval(()=>{if(!document.hidden&&token&&!busy)void connect();},10000);
+setInterval(()=>{if(!document.hidden&&!busy)void connect();},10000);
 window.addEventListener('online',()=>void connect());document.addEventListener('visibilitychange',()=>{if(!document.hidden)void connect();});void connect();
