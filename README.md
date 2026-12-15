@@ -1,4 +1,8 @@
-# Real Media Launcher v0.16.2
+# Real Media Launcher v0.16.3
+
+## v0.16.3 — Allow cold native-helper startup during release tests
+
+The Windows media-helper integration test now allows 30 seconds for PowerShell startup and C# compilation on fresh hosted runners, logs startup timing and captures bounded helper output on failure. The application retains its normal five-second startup/three-second command limits, and the test still requires a real helper to reject unsupported commands. The 0.16.2 hosted run stopped at this test before building an installer; push the corrected source to main to build 0.16.3. Rerunning the old run uses its original commit. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.16.2 — Friendly remote names and compact controls
 

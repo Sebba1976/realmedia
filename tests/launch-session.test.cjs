@@ -42,9 +42,19 @@ test('a missing native helper degrades safely without blocking the launch', asyn
 
 // Exercise the real media-only pipe without pressing any volume/play keys on the developer's PC.
 
-test('Windows media-only helper rejects window input and arbitrary commands', {skip:process.platform!=='win32'}, async()=>{
- const session=await createLaunchSession({spawn:require('node:child_process').spawn,launcherPid:process.pid,target:{systemMedia:true}});
- assert.ok(session,'The packaged PowerShell helper starts');
+test('Windows media-only helper rejects window input and arbitrary commands', {skip:process.platform!=='win32',timeout:45000}, async t=>{
+ // Fresh hosted runners can spend more than five seconds starting PowerShell and compiling Add-Type.
+ // Extend only this native integration test; keep the app's normal startup and command limits unchanged.
+
+ const {spawn}=require('node:child_process');let diagnostics='',outcome='still starting';const started=Date.now();
+ const session=await createLaunchSession({spawn:(file,args,options)=>{
+  const child=spawn(file,args,{...options,stdio:['pipe','pipe','pipe']});
+  const capture=chunk=>{diagnostics=(diagnostics+String(chunk)).slice(-8000);};
+  child.stdout.on('data',capture);child.stderr.on('data',capture);
+  child.on('error',error=>{outcome=error.message;});child.on('exit',(code,signal)=>{outcome=`exit ${code}, signal ${signal}`;});return child;
+ },launcherPid:process.pid,target:{systemMedia:true},timeoutMs:30000});
+ t.diagnostic('Native helper startup: '+(Date.now()-started)+' ms');
+ assert.ok(session,'PowerShell helper did not become ready within 30 seconds ('+outcome+'). Output: '+diagnostics);
  try{session.arm();assert.equal(await session.input({action:'click'}),'DENIED');assert.equal(await session.close('CLOSE'),'DENIED');}
  finally{session.stop();}
 });
