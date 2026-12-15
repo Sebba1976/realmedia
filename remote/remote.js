@@ -9,6 +9,7 @@ let token=localStorage.getItem('realMediaRemoteToken')||'',busy=false,dx=0,dy=0,
 // Keep working controls compact; connection recovery remains accessible without a live host.
 
 let isConnected=false,selectedView='controls',connectionRequested=false,connectPromise,lastSearch=0,scanGeneration=0;
+let identityVerified=false,healthFailures=0,firstFailureAt=0,reconnectTimer,healthRevision=0,sessionEpoch=0,commandEpoch=0,commandQueue=Promise.resolve(),queuedCommands=0,automaticScan=0,noticeTimer,noticeKind='';
 const readSaved=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))||fallback;}catch{return fallback;}};
 let launcherId=localStorage.getItem('realMediaLauncherId')||'',permanent=localStorage.getItem('realMediaLauncherUrl')||'',lastName=localStorage.getItem('realMediaLauncherName')||'';
 let knownLaunchers=readSaved('realMediaKnownLaunchers',[]);if(!Array.isArray(knownLaunchers))knownLaunchers=[];
@@ -27,6 +28,19 @@ function showControls(){if(typeof closeMirror==='function')closeMirror();selecte
 function openConnection(){showControls();connectionRequested=true;$('connectionPanel').hidden=false;$('launcherId').focus();}
 function connectionState(value){isConnected=value;if(!value){showControls();$('controls').hidden=true;$('connectionPanel').hidden=false;}else{$('pair').hidden=true;$('connectionPanel').hidden=!connectionRequested;$('controls').hidden=selectedView!=='controls';}}
 function message(value){const text=value==='Connected'?'':String(value||'');$('status').textContent=text;$('status').hidden=!text;if(text&&!isConnected)$('connectionPanel').hidden=false;}
+
+// A brief request failure must not replace controls, close a view or navigate to another browser origin.
+
+function notice(value,kind='action'){clearTimeout(noticeTimer);noticeKind=kind;$('remoteNotice').textContent=value;$('remoteNotice').hidden=!value;if(value&&kind==='action')noticeTimer=setTimeout(()=>{$('remoteNotice').hidden=true;},6000);}
+function cancelAutomaticSearch(){if(automaticScan&&automaticScan===scanGeneration)scanGeneration++;automaticScan=0;}
+function healthy(){healthRevision++;healthFailures=0;firstFailureAt=0;identityVerified=true;clearTimeout(reconnectTimer);cancelAutomaticSearch();connectionState(true);message('');if(noticeKind==='connection')notice('','connection');}
+function retryConnection(){clearTimeout(reconnectTimer);if(!document.hidden)reconnectTimer=setTimeout(()=>{void connect();},2000);}
+function requestFailure(error){
+ if(error.status===401){sessionEpoch++;identityVerified=false;commandEpoch++;cancelAutomaticSearch();clearTimeout(reconnectTimer);connectionState(false);$('pair').hidden=false;notice('');message(error.message);return;}
+ if(error.reconnect){identityVerified=false;commandEpoch++;notice('Connection interrupted. Retrying…','connection');void connect();}
+ else notice(error.message);
+}
+function checkIdentity(info){if(!validId(info.id)||launcherId&&info.id!==launcherId){const error=Error('The saved address belongs to a different launcher. Find your launcher below.');error.identity=true;throw error;}}
 function showIdentity(){
  if(document.activeElement!==$('launcherId'))$('launcherId').value=lastName||'';$('launcherIdentity').textContent='';$('launcherIdentity').hidden=true;
  $('name').textContent=lastName||'Choose launcher';const link=$('permanentRemote'),origin=localOrigin(permanent);link.hidden=!origin||origin===location.origin;if(origin)link.href=origin;
@@ -38,26 +52,53 @@ function rememberIdentity(result){
 }
 async function api(route,data){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),route==='control'&&data?.action==='shortcut'?30000:8000),credential=token;
- try{const response=await fetch('/api/'+route,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+credential,...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:controller.signal});const result=await response.json();if(response.status===401){if(credential===token){connectionState(false);$('pair').hidden=false;}throw Error(result.error);}if(!response.ok)throw Error(result.error);return result;}
+ try{const response=await fetch('/api/'+route,{method:data?'POST':'GET',headers:{Authorization:'Bearer '+credential,...(data?{'Content-Type':'application/json'}:{})},body:data?JSON.stringify(data):undefined,cache:'no-store',signal:controller.signal});const result=await response.json();if(!response.ok){const error=Error(result.error||'Request failed');error.status=response.status;throw error;}return result;}
  catch(error){if(error.name==='AbortError'||error instanceof TypeError){const failure=Error('Cannot reach the launcher. Find it by name or search saved addresses below.');failure.reconnect=true;throw failure;}throw error;}
  finally{clearTimeout(timer);}
 }
-async function probe(origin,route='identity'){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),1800);
+async function probe(origin,route='identity',timeout=1800){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
  try{const response=await fetch(origin+'/api/'+route,{cache:'no-store',credentials:'omit',signal:controller.signal});if(!response.ok)throw Error('Not available');const text=await response.text();if(text.length>65536)throw Error('Invalid discovery reply');return JSON.parse(text);}finally{clearTimeout(timer);}
 }
 async function connect(){
  if(connectPromise)return connectPromise;
- connectPromise=(async()=>{try{
-  const info=await probe(location.origin);if(!validId(info.id))throw Error('Invalid launcher identity');if(launcherId&&info.id!==launcherId)throw Error('The saved address now belongs to another launcher. Search by name below.');
-  if(!isSecureContext&&document.documentElement.dataset.remoteVersion&&info.remoteVersion&&document.documentElement.dataset.remoteVersion!==info.remoteVersion){location.reload();return;}
-  $('name').textContent=info.name;rememberKnown(info,location.origin);
+ const epoch=sessionEpoch,revision=healthRevision;
+ const operation=(async()=>{try{
+  // Verify identity before first token use and after a transport failure; healthy heartbeats need one request.
+
+  let info;if(!identityVerified||!token){info=await probe(location.origin,'identity',8000);if(epoch!==sessionEpoch)return;checkIdentity(info);identityVerified=true;rememberKnown(info,location.origin);$('name').textContent=info.name;}
   if(!token){connectionState(false);$('pair').hidden=false;message('Enter the launcher PIN to pair this device.');return;}
-  const result=await api('status');rememberIdentity(result);connectionState(true);message('');
- }catch(error){connectionState(false);message(error.message);if(launcherId&&Date.now()-lastSearch>30000)void findActiveLaunchers(true);}finally{connectPromise=null;}})();return connectPromise;
+  const result=await api('status');if(epoch!==sessionEpoch)return;checkIdentity(result);rememberIdentity(result);healthy();
+  info=info||result;if(!isSecureContext&&document.documentElement.dataset.remoteVersion&&info.remoteVersion&&document.documentElement.dataset.remoteVersion!==info.remoteVersion)location.reload();
+ }catch(error){
+  if(epoch!==sessionEpoch||document.hidden)return;
+  if(error.status===401){requestFailure(error);return;}
+  if(error.identity){sessionEpoch++;identityVerified=false;commandEpoch++;cancelAutomaticSearch();connectionState(false);notice('');message(error.message);return;}
+  // A successful authenticated command/frame supersedes an older failed heartbeat.
+
+  if(revision!==healthRevision)return;
+  identityVerified=false;healthFailures++;if(!firstFailureAt)firstFailureAt=Date.now();
+  if(!isConnected||healthFailures>=3&&Date.now()-firstFailureAt>=12000){
+   commandEpoch++;connectionState(false);dx=dy=scroll=0;points.clear();message('Cannot reach the launcher. Retrying automatically; you can also find it below.');
+   if(launcherId&&!automaticScan&&Date.now()-lastSearch>30000)void findActiveLaunchers(true);
+  }else notice('Connection interrupted. Retrying…','connection');
+  retryConnection();
+ }finally{if(connectPromise===operation)connectPromise=null;}})();connectPromise=operation;return operation;
 }
-$('pair').onsubmit=async event=>{event.preventDefault();try{const result=await api('pair',{pin:$('pin').value});rememberIdentity(result);token=result.token;localStorage.setItem('realMediaRemoteToken',token);$('pin').value='';connectionRequested=false;if(connectPromise)await connectPromise;await connect();}catch(error){message(error.message);}};
-async function send(action,extra={}){if(!isConnected){openConnection();return false;}try{const result=await api('control',{action,...extra});if(result.result===false){connectionRequested=true;$('connectionPanel').hidden=false;message('Complete the PC app’s save/close confirmation, then try again.');return false;}message('');return true;}catch(error){if(error.reconnect)connectionState(false);else{connectionRequested=true;$('connectionPanel').hidden=false;}message(error.message);return false;}}
+$('pair').onsubmit=async event=>{event.preventDefault();const epoch=sessionEpoch;try{const result=await api('pair',{pin:$('pin').value});if(epoch!==sessionEpoch)return;rememberIdentity(result);token=result.token;localStorage.setItem('realMediaRemoteToken',token);$('pin').value='';connectionRequested=false;if(connectPromise)await connectPromise;await connect();}catch(error){if(epoch===sessionEpoch)message(error.message);}};
+
+// Send controls in order with a small bound. Never replay an uncertain command after a lost connection.
+
+function send(action,extra={}){
+ if(!isConnected){openConnection();return Promise.resolve(false);}if(queuedCommands>=12){notice('Please wait for the current commands to finish.');return Promise.resolve(false);}
+ const epoch=sessionEpoch,commands=commandEpoch;queuedCommands++;
+ const work=commandQueue.then(async()=>{
+  if(epoch!==sessionEpoch||commands!==commandEpoch||!isConnected)return false;
+  if(!identityVerified){await connect();if(!identityVerified||epoch!==sessionEpoch||commands!==commandEpoch)return false;}
+  try{const result=await api('control',{action,...extra});if(epoch!==sessionEpoch)return false;healthy();if(result.result===false){notice('Complete the PC app’s save/close confirmation, then try again.');return false;}return true;}
+  catch(error){if(epoch===sessionEpoch)requestFailure(error);return false;}
+ });commandQueue=work.catch(()=>{});return work.finally(()=>{queuedCommands--;});
+}
 $('remoteTitle').onclick=()=>{const open=$('remoteMenu').hidden;$('remoteMenu').hidden=!open;$('remoteTitle').setAttribute('aria-expanded',String(open));};
 $('showControls').onclick=showControls;$('showConnection').onclick=openConnection;$('shortcutsBack').onclick=showControls;
 $('identityForm').onsubmit=async event=>{event.preventDefault();connectionRequested=true;const value=$('launcherId').value.trim();try{if(!validId(value))nameHostname(value);const found=await findActiveLaunchers();const match=(found||[]).find(item=>String(item.name||'').toLowerCase()===value.toLowerCase()||item.id===value);if(match)location.href=match.origin;}catch(error){message(error.message);}};
@@ -82,19 +123,22 @@ setInterval(async()=>{if(busy||!isConnected||!token||!(dx||dy||scroll))return;bu
 // Offline discovery checks remembered names/addresses first, without requiring the old host or credentials.
 
 async function findActiveLaunchers(automatic=false){
- lastSearch=Date.now();const generation=++scanGeneration;message('Searching saved launcher names and addresses…');
+ if(automatic&&isConnected)return;
+ lastSearch=Date.now();const generation=++scanGeneration;if(automatic)automaticScan=generation;else automaticScan=0;message('Searching saved launcher names and addresses…');
  const candidates=new Set([location.origin,permanent,...knownLaunchers.map(item=>item.origin)].map(localOrigin).filter(Boolean));
  const value=$('launcherId').value.trim();if(value){try{const host=validId(value)?idHostname(value):nameHostname(value);candidates.add(location.protocol+'//'+host+':'+(location.port||'9292'));if(/^[a-z0-9-]+$/i.test(value))candidates.add(location.protocol+'//'+value.toLowerCase()+'.local:'+(location.port||'9292'));}catch{}}
  const queue=[...candidates],found=new Map();$('instances').replaceChildren();
- const add=(info,origin)=>{if(!validId(info.id)||!localOrigin(origin))return;rememberKnown(info,origin);if(!found.has(info.id)){found.set(info.id,{...info,origin});const li=document.createElement('li'),link=document.createElement('a');link.textContent=String(info.name||'Launcher');link.href=origin;li.append(link);$('instances').append(li);}};
+ const add=(info,origin)=>{if(generation!==scanGeneration||automatic&&isConnected||!validId(info.id)||!localOrigin(origin))return;rememberKnown(info,origin);if(!found.has(info.id)){found.set(info.id,{...info,origin});const li=document.createElement('li'),link=document.createElement('a');link.textContent=String(info.name||'Launcher');link.href=origin;li.append(link);$('instances').append(li);}};
  await Promise.all(Array.from({length:Math.min(4,queue.length)},async()=>{while(queue.length&&generation===scanGeneration){const origin=queue.shift();try{const info=await probe(origin);if(generation!==scanGeneration)return;add(info,origin);try{const result=await probe(origin,'discover');for(const peer of result.instances||[]){const target=localOrigin(peer.namedUrl)||localOrigin(peer.stableUrl)||(peer.urls||[]).map(localOrigin).find(Boolean);if(target)add(peer,target);}}catch{}}catch{}}}));
- if(generation!==scanGeneration)return;
- const remembered=found.get(launcherId);if(automatic&&remembered&&remembered.origin!==location.origin){location.replace(remembered.origin);return;}
+ if(generation!==scanGeneration||automatic&&isConnected)return;
+ if(automaticScan===generation)automaticScan=0;
+ // Address changes are an explicit selection: discovery never redirects a paired session to another origin.
+
  message(found.size?'Choose an active launcher above.':'No saved launcher responded. Check that the PC is awake, or enter its name/address.');return [...found.values()];
 }
 $('scan').onclick=()=>{connectionRequested=true;$('connectionPanel').hidden=false;void findActiveLaunchers();};
 $('addressForm').onsubmit=event=>{event.preventDefault();const origin=localOrigin($('address').value);if(origin)location.href=origin;else message('Use the local HTTP or HTTPS address shown on the PC');};
-$('forget').onclick=()=>{if(typeof closeMirror==='function')closeMirror();for(const key of ['realMediaRemoteToken','realMediaLauncherId','realMediaLauncherUrl','realMediaLauncherName'])localStorage.removeItem(key);token=launcherId=permanent=lastName='';connectionRequested=false;showIdentity();connectionState(false);void connect();};
+$('forget').onclick=()=>{sessionEpoch++;commandEpoch++;identityVerified=false;healthFailures=0;firstFailureAt=0;connectPromise=null;clearTimeout(reconnectTimer);scanGeneration++;automaticScan=0;notice('');if(typeof closeMirror==='function')closeMirror();for(const key of ['realMediaRemoteToken','realMediaLauncherId','realMediaLauncherUrl','realMediaLauncherName'])localStorage.removeItem(key);token=launcherId=permanent=lastName='';connectionRequested=false;showIdentity();connectionState(false);void connect();};
 
 // Build responsive Home tiles from the authenticated snapshot, never from executable arguments or HTML.
 
@@ -108,7 +152,7 @@ async function showShortcuts(){
    const title=document.createElement('h3');title.textContent=item.name;style(title,'title',item.styles?.title);tile.append(art,title);tile.onclick=async()=>{tile.disabled=true;const ok=await send('shortcut',{key:item.key});tile.disabled=false;if(ok)showControls();};$('shortcutTiles').append(tile);
   }
   $('shortcutsStatus').textContent=model.items?.length?'':'No items are pinned to Home.';
- }catch(error){$('shortcutsStatus').textContent=error.message;if(error.reconnect){connectionState(false);message(error.message);}}
+ }catch(error){$('shortcutsStatus').textContent=error.message;requestFailure(error);}
 }
 $('showShortcuts').onclick=()=>void showShortcuts();
 let installEvent;window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installEvent=event;$('install').hidden=false;});$('install').onclick=async()=>{await installEvent?.prompt();$('install').hidden=true;};
@@ -126,4 +170,4 @@ window.addEventListener('online',()=>void checkRemoteUpdates());document.addEven
 // Reconnect after Wi-Fi recovers even when the phone never emits an online event.
 
 setInterval(()=>{if(!document.hidden&&!busy)void connect();},10000);
-window.addEventListener('online',()=>void connect());document.addEventListener('visibilitychange',()=>{if(!document.hidden)void connect();});void connect();
+window.addEventListener('online',()=>void connect());document.addEventListener('visibilitychange',()=>{if(!document.hidden){healthFailures=0;firstFailureAt=0;void connect();}else{clearTimeout(reconnectTimer);dx=dy=scroll=0;points.clear();}});void connect();

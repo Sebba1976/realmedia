@@ -1,4 +1,8 @@
-# Real Media Launcher v0.16.3
+# Real Media Launcher v0.16.4
+
+## v0.16.4 — Keep the remote stable during use
+
+Brief heartbeat/control/preview failures now retry without replacing the controls or closing Shortcuts/Mirror. Recovery setup appears after repeated failed health checks spanning at least 12 seconds; revoked pairing or a different launcher identity still stops control immediately. Rapid commands are sent in order, while busy/rate-limit/PC-confirmation messages appear discreetly over the current screen. Discovery cannot redirect a paired session to another address or overwrite a recovered session. Pairing and the existing layout remain intact; see [remote stability and recovery](docs/REMOTE-IDENTITY.md). BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.16.3 — Allow cold native-helper startup during release tests
 

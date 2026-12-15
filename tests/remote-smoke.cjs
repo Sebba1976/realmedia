@@ -7,11 +7,11 @@ else{
  const {app,BrowserWindow,session}=require('electron'),path=require('node:path'),fs=require('node:fs/promises'),assert=require('node:assert/strict');
  const {createRemoteServer}=require('../electron/remote-server.cjs');
  const output=path.resolve(__dirname,'../.drm-tools/remote-verification');app.setPath('userData',path.join(output,'profile'));
- let first,second,window;const timeout=setTimeout(()=>app.exit(1),45000);
+ let first,second,window;const timeout=setTimeout(()=>app.exit(1),75000);
  app.whenReady().then(async()=>{
   await fs.mkdir(output,{recursive:true});const dir=await fs.mkdtemp(path.join(output,'run-'));const actions=[];
   const port=28000+Math.floor(Math.random()*2000);
-  first=await createRemoteServer({directory:path.join(dir,'first'),port,setupPort:port+1,onAction:async action=>{actions.push(action);return true;}});
+  first=await createRemoteServer({directory:path.join(dir,'first'),port,setupPort:port+1,onAction:async action=>{actions.push(action);await new Promise(resolve=>setTimeout(resolve,120));return true;}});
   second=await createRemoteServer({directory:path.join(dir,'second'),port:port+2,setupPort:port+3,onAction:async()=>true});
   await first.configure({enabled:true,pin:'4321',useCustomName:true,customName:'Living Room'});await second.configure({enabled:true,pin:'4321'});
   // Certificate trust is overridden only for this disposable test partition; production devices trust manually.
@@ -30,6 +30,7 @@ else{
   assert.equal(await window.webContents.executeJavaScript('document.querySelector("#permanentRemote").href'),first.status().namedUrl+'/');
   await window.webContents.executeJavaScript('document.querySelector("#launcherId").value="!!!";document.querySelector("#identityForm").requestSubmit()');
   assert.match(await window.webContents.executeJavaScript('document.querySelector("#status").textContent'),/letters or numbers/);
+  await window.webContents.executeJavaScript('showControls()');
 
   await window.webContents.executeJavaScript('navigator.serviceWorker.ready.then(()=>true)');
   await window.webContents.executeJavaScript('document.querySelector("[data-action=up]").click()');await new Promise(resolve=>setTimeout(resolve,120));
@@ -43,6 +44,17 @@ else{
   await fs.writeFile(path.join(output,'phone-trackpad.png'),(await window.webContents.capturePage()).toPNG());
   window.setContentSize(768,1024);await new Promise(resolve=>setTimeout(resolve,100));await fs.writeFile(path.join(output,'tablet.png'),(await window.webContents.capturePage()).toPNG());
   await window.reload();await new Promise(resolve=>setTimeout(resolve,500));assert.equal(await window.webContents.executeJavaScript('document.querySelector("#controls").hidden'),false);
+  // Real Chromium must keep the controls still during a failed heartbeat, slow reply and busy command.
+
+  await window.webContents.executeJavaScript(`window.realFetch=window.fetch;window.failStatus=true;window.panelFlashes=0;new MutationObserver(()=>{if(!document.querySelector('#connectionPanel').hidden)window.panelFlashes++;}).observe(document.querySelector('#connectionPanel'),{attributes:true});window.fetch=(url,options)=>{if(url==='/api/status'&&window.failStatus){window.failStatus=false;return Promise.reject(new TypeError('Transient Wi-Fi delay'));}return window.realFetch(url,options);};connect()`);
+  assert.equal(await window.webContents.executeJavaScript('isConnected&&document.querySelector("#connectionPanel").hidden'),true);
+  await fs.writeFile(path.join(output,'retry-keeps-controls.png'),(await window.webContents.capturePage()).toPNG());
+  await window.webContents.executeJavaScript('window.fetch=window.realFetch;connect()');
+  await window.webContents.executeJavaScript(`window.fetch=async(url,options)=>{if(url==='/api/status')await new Promise(resolve=>setTimeout(resolve,2200));return window.realFetch(url,options);};connect()`);
+  await window.webContents.executeJavaScript(`window.fetch=(url,options)=>url==='/api/control'?Promise.resolve(new Response(JSON.stringify({error:'Previous command still running'}),{status:409,headers:{'Content-Type':'application/json'}})):window.realFetch(url,options);send('up')`);
+  assert.equal(await window.webContents.executeJavaScript('isConnected&&document.querySelector("#connectionPanel").hidden'),true);
+  await window.webContents.executeJavaScript(`window.fetch=window.realFetch;Promise.all(Array.from({length:10},()=>send('down'))).then(results=>{if(!results.every(Boolean))throw Error('Rapid command rejected');})`);
+  assert.equal(await window.webContents.executeJavaScript('window.panelFlashes'),0,'Transient/slow/busy replies never flash the setup screen');
   // A real LAN HTTP origin pairs without a trusted certificate or secure-context exemption.
 
   const plain=new BrowserWindow({show:false,width:390,height:844,webPreferences:{partition:'plain-remote-'+Date.now(),sandbox:true,contextIsolation:true,offscreen:true}});
@@ -62,9 +74,11 @@ else{
 
   await window.webContents.executeJavaScript(`window.realFetch=window.fetch;window.fetch=(url,options)=>url==='/api/control'?new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new DOMException('Timed out','AbortError')))):window.realFetch(url,options);dx=10;`);
   await new Promise(resolve=>setTimeout(resolve,8300));assert.equal(await window.webContents.executeJavaScript('busy'),false,'A lost request cannot permanently lock the pad');
-  assert.match(await window.webContents.executeJavaScript('document.querySelector("#status").textContent'),/Cannot reach/);
+  assert.equal(await window.webContents.executeJavaScript('isConnected&&document.querySelector("#connectionPanel").hidden'),true,'An uncertain command does not hide controls or replay itself');
   await window.webContents.executeJavaScript('window.fetch=window.realFetch;true');await first.stop();await window.webContents.executeJavaScript('send("up")');
-  assert.match(await window.webContents.executeJavaScript('document.querySelector("#status").textContent'),/Cannot reach/);
+  assert.equal(await window.webContents.executeJavaScript('document.querySelector("#connectionPanel").hidden'),true,'Brief transport loss has a grace period');
+  await window.webContents.executeJavaScript(`(async()=>{const deadline=Date.now()+20000;while(isConnected&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,100));if(isConnected)throw Error('Sustained outage was not detected');})()`);
+  assert.match(await window.webContents.executeJavaScript('document.querySelector("#status").textContent'),/Cannot reach|Searching|Choose|No saved/);
   // The installed shell and Find button load while the old PC is down, then probe another remembered live origin.
 
   const other='https://localhost:'+(port+2);

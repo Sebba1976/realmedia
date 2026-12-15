@@ -17,3 +17,7 @@ body.mirroring{padding-left:8px;padding-right:8px}body.mirroring main{max-width:
 /* Apply the host theme only while its Home tiles are shown. */
 
 body.shortcuts{background:var(--home-background,#0b1020);color:var(--home-text,#e6edf9)}
+
+/* Brief command/retry feedback floats above the controls without moving them or opening connection setup. */
+
+#remoteNotice{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:10px 14px;margin:0;border:1px solid #536586;border-radius:12px;background:#142039;color:#e6edf9;font-size:.85rem;z-index:10;pointer-events:none;box-shadow:0 4px 20px #0006}

@@ -1,6 +1,16 @@
 # Remote control, names and connection recovery
 
-Version 0.16.2 keeps working controls compact and makes connection tools available before pairing and when the previous host is unreachable. The immutable launcher ID remains internal for identity checks; users can find the PC by a readable name.
+Version 0.16.4 keeps working controls compact and makes connection tools available before pairing and when the previous host is unreachable. The immutable launcher ID remains internal for identity checks; users can find the PC by a readable name.
+
+## Stable controls and quiet reconnection
+
+A brief failed heartbeat, control request or mirror frame no longer switches the phone to setup or closes its current view. The remote retries health checks quietly, using an eight-second request deadline rather than a short discovery deadline for its active host. After identity is verified, a normal heartbeat needs only one authenticated status request. A successful response cancels obsolete automatic searches/retries. Returning from phone sleep starts a fresh check without counting the suspended interval as a new failure.
+
+Recovery setup appears after at least three failed health checks spanning at least 12 seconds. It hides again automatically when the original host responds, unless you explicitly opened connection settings. Invalid/revoked pairing or a different launcher identity still disables control immediately. Static IP settings do not prevent UI errors caused by a missed request or command contention; no network setting changes are required for this fix.
+
+Commands are serialized in a bounded queue to avoid overlapping native input. Busy/rate-limit replies and PC save/close confirmations appear as brief notices over the existing screen. Failed commands with uncertain delivery are never retried automatically, and queued commands from before a transport failure, Forget or revocation are discarded. This avoids replaying clicks or toggling play/pause twice after reconnection. Mirror frames have a bounded timeout and retry while retaining the view.
+
+Discovery never navigates to a different IP/name/protocol automatically. Select a found address explicitly when needed. This prevents a late search from moving a working session to another browser origin with different certificate/pairing storage. Name resolution at the same saved hostname continues to follow its current IP as before. No saved pairing, PIN, certificate, name, library or shortcut migration is needed.
 
 ## Set up a readable launcher name
 

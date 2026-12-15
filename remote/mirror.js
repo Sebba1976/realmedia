@@ -29,11 +29,12 @@ window.addEventListener('resize',()=>{mirrorGesture=null;applyMirrorZoom();});
 function closeMirror(){resetMirrorZoom();mirrorOpen=false;mirrorGeneration++;clearTimeout(mirrorTimer);mirrorRequest?.abort();mirrorPoints.clear();mirrorScroll.dx=mirrorScroll.dy=0;mirrorFrame='';$('mirrorSection').hidden=true;document.body.classList.remove('mirroring');$('toggleMirror').setAttribute('aria-expanded','false');$('mirrorImage').removeAttribute('src');if(mirrorURL)URL.revokeObjectURL(mirrorURL);mirrorURL='';}
 async function refreshMirror(){
  if(!mirrorOpen||document.hidden||!token)return;
- const generation=mirrorGeneration;mirrorRequest=new AbortController();
- try{const response=await fetch('/api/screen',{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:mirrorRequest.signal});if(!response.ok){const error=await response.json();if(response.status===401){closeMirror();void connect();}throw Error(error.error);}
+ const generation=mirrorGeneration,epoch=sessionEpoch;mirrorRequest=new AbortController();const request=mirrorRequest,timer=setTimeout(()=>request.abort(),8000);
+ try{const response=await fetch('/api/screen',{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:request.signal});if(!mirrorOpen||generation!==mirrorGeneration||epoch!==sessionEpoch)return;if(!response.ok){const result=await response.json(),error=Error(result.error);error.status=response.status;throw error;}
   const blob=await response.blob();if(!mirrorOpen||generation!==mirrorGeneration)return;const url=URL.createObjectURL(blob),previous=mirrorURL;mirrorURL=url;$('mirrorImage').src=url;await $('mirrorImage').decode();if(!mirrorOpen||generation!==mirrorGeneration){if(previous)URL.revokeObjectURL(previous);return;}mirrorFrame=response.headers.get('X-Remote-Frame')||'';if(previous)URL.revokeObjectURL(previous);$('mirrorStatus').textContent='';$('mirrorStatus').hidden=true;$('mirrorSurface').style.aspectRatio=$('mirrorImage').naturalWidth+'/'+$('mirrorImage').naturalHeight;applyMirrorZoom();
- }catch(error){if(error.name!=='AbortError'){$('mirrorStatus').textContent=error.message;$('mirrorStatus').hidden=false;if(error instanceof TypeError){connectionState(false);message('Cannot reach the launcher. Find it by name or saved address.');}}}
- finally{if(mirrorOpen&&generation===mirrorGeneration&&!document.hidden)mirrorTimer=setTimeout(refreshMirror,500);}
+  healthy();
+ }catch(error){if(mirrorOpen&&generation===mirrorGeneration&&epoch===sessionEpoch&&!document.hidden){$('mirrorStatus').textContent=error.name==='AbortError'?'Preview timed out. Retrying…':error.message;$('mirrorStatus').hidden=false;if(error.name==='AbortError'||error instanceof TypeError)error.reconnect=true;requestFailure(error);}}
+ finally{clearTimeout(timer);if(mirrorOpen&&generation===mirrorGeneration&&!document.hidden)mirrorTimer=setTimeout(refreshMirror,500);}
 }
 $('toggleMirror').onclick=()=>{if(!isConnected){openConnection();return;}if(mirrorOpen){closeMirror();showControls();return;}showControls();selectedView='mirror';$('controls').hidden=true;$('connectionPanel').hidden=true;mirrorOpen=true;$('mirrorSection').hidden=false;resetMirrorZoom();document.body.classList.add('mirroring');$('toggleMirror').setAttribute('aria-expanded','true');void refreshMirror();};$('closeMirror').onclick=()=>{closeMirror();showControls();};
 
