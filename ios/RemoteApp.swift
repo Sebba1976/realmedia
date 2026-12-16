@@ -95,6 +95,14 @@ final class LauncherPicker: UIViewController, NetServiceBrowserDelegate, NetServ
     }
 }
 
+// WebKit retains message handlers; a weak adapter avoids retaining old remote views after changing hosts.
+
+final class RemoteBridge: NSObject, WKScriptMessageHandler {
+    weak var owner: RemoteView?
+    init(owner: RemoteView) { self.owner = owner }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) { owner?.userContentController(controller, didReceive: message) }
+}
+
 final class RemoteView: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
     private var activeURL: URL
     private var web: WKWebView!
@@ -110,7 +118,7 @@ final class RemoteView: UIViewController, WKNavigationDelegate, WKScriptMessageH
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .black
         let config = WKWebViewConfiguration(); config.websiteDataStore = .default(); config.preferences.isElementFullscreenEnabled = true
-        config.allowsInlineMediaPlayback = true; config.userContentController.add(self, name: "remoteView")
+        config.allowsInlineMediaPlayback = true; config.userContentController.add(RemoteBridge(owner: self), name: "remoteView")
         // This bridge only changes view chrome/host selection. It exposes no PC commands, credentials or files.
 
         let script = """
