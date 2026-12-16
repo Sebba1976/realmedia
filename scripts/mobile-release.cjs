@@ -7,8 +7,12 @@ const {githubSource}=require('../electron/app-updates.cjs');
 function names(version){if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid release version');return {android:`Real-Media-Remote-${version}.apk`,ios:`Real-Media-Remote-${version}-unsigned.ipa`,windows:`Real-Media-Launcher-Setup-${version}.exe`};}
 function repository(value){const source=githubSource('https://github.com/'+value);if(!source)throw Error('Invalid release repository');return source.owner+'/'+source.repo;}
 async function releaseInfo(repo,version,token,request=fetch){
- const response=await request(`https://api.github.com/repos/${repository(repo)}/releases/tags/v${version}`,{headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'User-Agent':'Real-Media-Release'},signal:AbortSignal.timeout(20000)});
- if(!response.ok)throw Error('Could not inspect release: HTTP '+response.status);const release=await response.json();
+ names(version);const base=`https://api.github.com/repos/${repository(repo)}/releases`,options={headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'User-Agent':'Real-Media-Release'},signal:AbortSignal.timeout(20000)};
+ const response=await request(base+`/tags/v${version}`,options);let release;
+ // The by-tag endpoint can hide drafts. List authenticated releases to locate the unfinished draft by tag.
+
+ if(response.status===404){for(let page=1;page<=10;page++){const listed=await request(base+'?per_page=100&page='+page,options);if(!listed.ok)throw Error('Could not inspect release drafts: HTTP '+listed.status);const entries=await listed.json();release=entries.find(x=>x.tag_name==='v'+version);if(release||entries.length<100)break;}if(!release)throw Error('Release draft was not found');}
+ else {if(!response.ok)throw Error('Could not inspect release: HTTP '+response.status);release=await response.json();}
  if(release.draft!==true)throw Error('Refusing to change an already published release');return release;
 }
 function validateMetadata(target,meta,{version,commit,signer,sha256}){

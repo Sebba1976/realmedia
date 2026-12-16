@@ -41,6 +41,6 @@ The script downloads official Temurin JDK 17 and Google Android API 35/build-too
 
 ## Verification and limitations
 
-All 161 project checks pass. Browser smoke tests cover viewport and browser-native full-screen entry/exit, the close button, portrait/landscape layout, tap mapping, scrolling, pinch/pan, revocation and the previous stability behavior. Portrait/landscape captures were visually inspected. The Android source compiles to DEX and the APK passes Java address tests, v2/v3 signature verification, alignment, manifest identity/version and checksum checks. The Windows installer is built/guarded separately.
+All 162 project checks pass. Browser smoke tests cover viewport and browser-native full-screen entry/exit, the close button, portrait/landscape layout, tap mapping, scrolling, pinch/pan, revocation and the previous stability behavior. Portrait/landscape captures were visually inspected. The Android source compiles to DEX and the APK passes Java address tests, v2/v3 signature verification, alignment, manifest identity/version and checksum checks. The Windows installer is built/guarded separately.
 
 Physical Android installation, Android WebView/native full-screen callbacks, actual phone multicast reception, first-run dialogs and long-running phone use remain untested. No connected Android device or emulator was available for installation. APK distribution is through GitHub Releases; no Play Store publication is configured.

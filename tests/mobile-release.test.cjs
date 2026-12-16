@@ -3,7 +3,7 @@
 // Check publication gates with synthetic assets, never actual credentials or live releases.
 
 const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
-const {names,uploadMobile}=require('../scripts/mobile-release.cjs'),{verifyRelease}=require('../scripts/verify-release-assets.cjs'),{restoreSigning}=require('../scripts/android-ci-signing.cjs');
+const {names,uploadMobile,releaseInfo}=require('../scripts/mobile-release.cjs'),{verifyRelease}=require('../scripts/verify-release-assets.cjs'),{restoreSigning}=require('../scripts/android-ci-signing.cjs');
 const version='0.16.7',commit='a'.repeat(40),signer='b'.repeat(64),repo='example/launcher';
 function fixture(){
  const n=names(version),buffers=new Map([[n.windows,Buffer.from('verified installer')],[n.windows+'.blockmap',Buffer.from('map')]]);
@@ -20,6 +20,10 @@ test('publication requires verified Windows, Android and iOS packages from the s
 });
 test('a missing phone package prevents publication',async()=>{
  const f=fixture();f.buffers.delete(f.n.ios);await assert.rejects(verifyRelease(f.options),/missing .*ipa/);
+});
+test('draft lookup falls back to authenticated listings when the published by-tag endpoint returns 404',async()=>{
+ const seen=[],request=async url=>{seen.push(url);return url.includes('/tags/')?new Response('',{status:404}):new Response(JSON.stringify([{tag_name:'v'+version,draft:true,assets:[]}]),{headers:{'Content-Type':'application/json'}});};
+ assert.equal((await releaseInfo(repo,version,'fixture',request)).draft,true);assert.equal(seen.length,2);assert.match(seen[1],/releases\?per_page=100&page=1$/);
 });
 test('wrong checksums, source commits, signers and Windows update manifests fail the gate',async()=>{
  for(const failure of ['checksum','source','signer','manifest']){

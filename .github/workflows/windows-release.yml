@@ -45,11 +45,21 @@ jobs:
             "Android guide: https://github.com/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/ANDROID-REMOTE.md"
           )
           $notes | Set-Content -LiteralPath release-notes.txt -Encoding utf8
-          gh release view "v$version" --repo $env:UPDATES_REPOSITORY --json isDraft 2>$null | Out-Null
+          $existingRelease = gh release view "v$version" --repo $env:UPDATES_REPOSITORY --json isDraft 2>$null
           if ($LASTEXITCODE -ne 0) {
             $releaseArgs = @('release', 'create', "v$version", '--repo', $env:UPDATES_REPOSITORY, '--draft', '--title', "Real Media Launcher $version", '--notes-file', 'release-notes.txt')
             if ($env:UPDATES_REPOSITORY -eq $env:GITHUB_REPOSITORY) { $releaseArgs += @('--target', $env:GITHUB_SHA) }
             gh @releaseArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            if (-not ($existingRelease | ConvertFrom-Json).isDraft) { throw 'Published releases cannot be changed.' }
+            $editArgs = @('release', 'edit', "v$version", '--repo', $env:UPDATES_REPOSITORY, '--notes-file', 'release-notes.txt')
+            if ($env:UPDATES_REPOSITORY -eq $env:GITHUB_REPOSITORY) {
+              $tagCommit = gh api "repos/$env:UPDATES_REPOSITORY/git/ref/tags/v$version" --jq '.object.sha' 2>$null
+              if ($LASTEXITCODE -eq 0 -and $tagCommit -ne $env:GITHUB_SHA) { throw 'An existing tag points to different source. Use a new release version.' }
+              $editArgs += @('--target', $env:GITHUB_SHA)
+            }
+            gh @editArgs
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
