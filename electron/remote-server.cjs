@@ -13,6 +13,9 @@ const actions=new Set(['up','down','left','right','ok','back','home','move','cli
 function validateAction(data){
  if(!data||!actions.has(data.action))throw Error('Unsupported remote action');
  const result={action:data.action};
+ // Only a boolean on directional input can request accessibility-based item navigation.
+
+ if(['up','down','left','right'].includes(data.action)&&data.spatial!==undefined){if(typeof data.spatial!=='boolean')throw Error('Invalid navigation mode');result.spatial=data.spatial;}
  if(data.action==='shortcut'){if(typeof data.key!=='string'||data.key.length>1024||! /^(shortcut|playlist|file):.+$/.test(data.key))throw Error('Invalid shortcut');result.key=data.key;}
  if(data.action.startsWith('screen-')){if(typeof data.frame!=='string'||!/^[-a-f0-9]{36}$/.test(data.frame))throw Error('Invalid frame');result.frame=data.frame;for(const key of ['x','y']){if(typeof data[key]!=='number'||!Number.isFinite(data[key])||data[key]<0||data[key]>1)throw Error('Invalid screen position');result[key]=data[key];}}
  if(data.action==='move'||data.action==='scroll'||data.action==='screen-scroll')for(const key of ['dx','dy']){if(typeof data[key]!=='number'||!Number.isFinite(data[key]))throw Error('Invalid movement');result[key]=Math.max(-200,Math.min(200,Math.round(data[key])));}

@@ -23,6 +23,20 @@ async function fixture(handler){
 }
 const working=f=>{assert.equal(f.run('isConnected'),true);assert.equal(f.get('connectionPanel').hidden,true);};
 
+test('remote display modes persist independently from pairing and reject unknown palettes',async()=>{
+ const f=await fixture();assert.equal(f.run('document.documentElement.dataset.display'),'dark');
+ for(const mode of ['light','eink-color','eink-mono','dark']){f.get('remoteDisplay').value=mode;f.run("$('remoteDisplay').onchange()");assert.equal(f.run('document.documentElement.dataset.display'),mode);assert.equal(JSON.parse(f.storage.get('realMediaRemoteDisplay')),mode);working(f);}
+ assert.equal(f.run("applyRemoteDisplay('unknown')"),'dark');assert.equal(f.storage.get('realMediaRemoteToken'),'paired-token');
+});
+
+test('TV arrows are explicit and native keys plus signed mousepad scrolling remain available',async()=>{
+ const commands=[],f=await fixture((url,options)=>{if(url==='/api/control'){commands.push(JSON.parse(options.body));return reply({result:true});}});
+ await f.run("send('right')");assert.deepEqual(commands.pop(),{action:'right',spatial:true});
+ f.get('remoteNavigation').value='native';f.run("$('remoteNavigation').onchange()");await f.run("send('left')");assert.deepEqual(commands.pop(),{action:'left',spatial:false});assert.equal(JSON.parse(f.storage.get('realMediaRemoteNavigation')),'native');
+ f.get('scrollUp').onclick();await f.run('commandQueue');assert.deepEqual(commands.pop(),{action:'scroll',dx:0,dy:120});
+ f.get('scrollDown').onclick();await f.run('commandQueue');assert.deepEqual(commands.pop(),{action:'scroll',dx:0,dy:-120});working(f);
+});
+
 test('one missed heartbeat keeps controls, view and pairing; a healthy response cancels retry',async()=>{
  let broken=false;const f=await fixture(url=>{if(broken&&url==='/api/status')throw new TypeError('Wi-Fi wake');});
  working(f);f.run("selectedView='shortcuts';document.querySelectorAll=()=>[];");broken=true;await f.run('connect()');

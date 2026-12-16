@@ -56,6 +56,18 @@ const remoteScreen=createRemoteScreen({getTarget:remoteScreenTarget});
 // Only the fixed, authenticated command set can cross from the LAN into desktop controls.
 
 let systemMediaSession;
+let webNavigationSession;
+
+// Use the same Windows accessibility navigation for the embedded official website surface.
+// An unavailable provider falls back to the original keys; no code enters streaming pages.
+
+async function webItemNavigation(action){
+ if(process.platform!=='win32'||!mainWindow||mainWindow.isDestroyed())return false;
+ app.setAccessibilitySupportEnabled?.(true);
+ if(!webNavigationSession){const handle=mainWindow.getNativeWindowHandle(),windowId=Number(handle.length===8?handle.readBigUInt64LE():handle.readUInt32LE());webNavigationSession=createLaunchSession({spawn,launcherPid:process.pid,target:{navigationWindow:windowId}}).then(session=>{session?.arm();return session;}).catch(()=>null);}
+ const session=await webNavigationSession;if(!session){webNavigationSession=null;return false;}
+ const status=await session.input(action);if(status==='UNAVAILABLE'){session.stop();webNavigationSession=null;}return status==='INPUT_OK';
+}
 async function systemMediaKey(action){
  if(!systemMediaSession)systemMediaSession=createLaunchSession({spawn,launcherPid:process.pid,target:{systemMedia:true}}).then(session=>{if(!session)throw Error('Windows media controls unavailable');session.arm();return session;}).catch(error=>{systemMediaSession=null;throw error;});
  const session=await systemMediaSession,status=await session.input(action);
@@ -83,7 +95,7 @@ function remoteController(){
    const contents=remoteView.webContents;
    if(action.action==='back'){if(contents.canGoBack())contents.goBack();else return returnHome();return true;}
    const key={up:'Up',down:'Down',left:'Left',right:'Right',ok:'Enter'}[action.action];
-   if(key){contents.sendInputEvent({type:'keyDown',keyCode:key});contents.sendInputEvent({type:'keyUp',keyCode:key});return true;}
+   if(key){mainWindow.focus();contents.focus();if(action.spatial&&await webItemNavigation(action))return true;contents.sendInputEvent({type:'keyDown',keyCode:key});contents.sendInputEvent({type:'keyUp',keyCode:key});return true;}
    const bounds=remoteView.getBounds();
    remotePlayerPointer.x=Math.max(0,Math.min(bounds.width-1,remotePlayerPointer.x+(action.dx||0)));
    remotePlayerPointer.y=Math.max(0,Math.min(bounds.height-1,remotePlayerPointer.y+(action.action==='move'?action.dy||0:0)));
@@ -585,5 +597,5 @@ app.whenReady().then(()=>{
  globalShortcut.register('Control+Alt+H',()=>void returnHome());
  globalShortcut.register('Control+Alt+X',()=>app.quit());
 });
-app.on('will-quit',()=>{void systemMediaSession?.then(session=>session.stop()).catch(()=>{});networkKeepalive.stop();playerOverlay?.stop();nativePlayer?.stop();void remoteControllerPromise?.then(controller=>controller.stop());activeLaunch?.stop();globalShortcut.unregisterAll();if(homeOverlay&&!homeOverlay.isDestroyed())homeOverlay.destroy()});
+app.on('will-quit',()=>{void webNavigationSession?.then(session=>session?.stop()).catch(()=>{});void systemMediaSession?.then(session=>session.stop()).catch(()=>{});networkKeepalive.stop();playerOverlay?.stop();nativePlayer?.stop();void remoteControllerPromise?.then(controller=>controller.stop());activeLaunch?.stop();globalShortcut.unregisterAll();if(homeOverlay&&!homeOverlay.isDestroyed())homeOverlay.destroy()});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});

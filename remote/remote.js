@@ -11,6 +11,14 @@ let token=localStorage.getItem('realMediaRemoteToken')||'',busy=false,dx=0,dy=0,
 let isConnected=false,selectedView='controls',connectionRequested=false,connectPromise,lastSearch=0,scanGeneration=0;
 let identityVerified=false,healthFailures=0,firstFailureAt=0,reconnectTimer,healthRevision=0,sessionEpoch=0,commandEpoch=0,commandQueue=Promise.resolve(),queuedCommands=0,automaticScan=0,noticeTimer,noticeKind='';
 const readSaved=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))||fallback;}catch{return fallback;}};
+// Display and navigation preferences belong to this remote; pairing and the PC theme stay separate.
+
+const displayModes=['dark','light','eink-color','eink-mono'];
+function applyRemoteDisplay(value){const mode=displayModes.includes(value)?value:'dark';document.documentElement.dataset.display=mode;$('remoteDisplay').value=mode;document.querySelector?.('meta[name="theme-color"]')?.setAttribute('content',mode==='dark'?'#0b1020':mode==='light'?'#f5f7fb':'#ffffff');return mode;}
+applyRemoteDisplay(readSaved('realMediaRemoteDisplay','dark'));
+$('remoteDisplay').onchange=()=>{const mode=applyRemoteDisplay($('remoteDisplay').value);localStorage.setItem('realMediaRemoteDisplay',JSON.stringify(mode));};
+$('remoteNavigation').value=readSaved('realMediaRemoteNavigation','tv')==='native'?'native':'tv';
+$('remoteNavigation').onchange=()=>localStorage.setItem('realMediaRemoteNavigation',JSON.stringify($('remoteNavigation').value==='native'?'native':'tv'));
 let launcherId=localStorage.getItem('realMediaLauncherId')||'',permanent=localStorage.getItem('realMediaLauncherUrl')||'',lastName=localStorage.getItem('realMediaLauncherName')||'';
 let knownLaunchers=readSaved('realMediaKnownLaunchers',[]);if(!Array.isArray(knownLaunchers))knownLaunchers=[];
 function validId(id){return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id);}
@@ -91,11 +99,11 @@ $('pair').onsubmit=async event=>{event.preventDefault();const epoch=sessionEpoch
 
 function send(action,extra={}){
  if(!isConnected){openConnection();return Promise.resolve(false);}if(queuedCommands>=12){notice('Please wait for the current commands to finish.');return Promise.resolve(false);}
- const epoch=sessionEpoch,commands=commandEpoch;queuedCommands++;
+ const epoch=sessionEpoch,commands=commandEpoch,navigation=['up','down','left','right'].includes(action)?{spatial:$('remoteNavigation').value!=='native'}:{};queuedCommands++;
  const work=commandQueue.then(async()=>{
   if(epoch!==sessionEpoch||commands!==commandEpoch||!isConnected)return false;
   if(!identityVerified){await connect();if(!identityVerified||epoch!==sessionEpoch||commands!==commandEpoch)return false;}
-  try{const result=await api('control',{action,...extra});if(epoch!==sessionEpoch)return false;healthy();if(result.result===false){notice('Complete the PC app’s save/close confirmation, then try again.');return false;}return true;}
+  try{const result=await api('control',{action,...extra,...navigation});if(epoch!==sessionEpoch)return false;healthy();if(result.result===false){notice('Complete the PC app’s save/close confirmation, then try again.');return false;}return true;}
   catch(error){if(epoch===sessionEpoch)requestFailure(error);return false;}
  });commandQueue=work.catch(()=>{});return work.finally(()=>{queuedCommands--;});
 }

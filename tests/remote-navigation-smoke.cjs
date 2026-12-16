@@ -19,6 +19,18 @@ else{
   native.setPlayer({state:()=>({current:{audio:false},videoVisible:false}),remoteInput(){},command(){throw Error('Hidden video must not intercept navigation');}});
   server=await native.remoteController();await server.configure({enabled:true,pin:'1357'});const partition='navigation-'+Date.now();session.fromPartition(partition).setCertificateVerifyProc((request,callback)=>callback(request.hostname==='localhost'?0:-2));
   remote=new BrowserWindow({show:false,width:390,height:844,useContentSize:true,webPreferences:{partition,sandbox:true,contextIsolation:true,offscreen:true,backgroundThrottling:false}});remote.webContents.on('console-message',(_e,level,message)=>{if(level>=2)console.log('REMOTE',message);});await remote.loadURL('https://localhost:'+port);await remote.webContents.executeJavaScript("(async()=>{while(document.querySelector('#pair').hidden)await new Promise(resolve=>setTimeout(resolve,20));})()");await remote.webContents.executeJavaScript(`document.querySelector('#pin').value='1357';document.querySelector('#pair').requestSubmit()`);await delay(350);
+  // Verify actual phone rendering, deterministic artwork, pad geometry and preference persistence in the paired shell.
+
+  assert.equal(await remote.webContents.executeJavaScript(`!!document.querySelector('[data-action="play-pause"] svg')&&!document.querySelector('[data-action="play-pause"]').textContent.includes('⏯')`),true);
+  await remote.webContents.executeJavaScript(`$('togglePad').click()`);
+  for(const mode of ['dark','light','eink-color','eink-mono']){
+   const state=await remote.webContents.executeJavaScript(`(()=>{$('remoteDisplay').value=${JSON.stringify(mode)};$('remoteDisplay').onchange();const pad=$('pad').getBoundingClientRect(),up=$('scrollUp').getBoundingClientRect(),down=$('scrollDown').getBoundingClientRect();return {mode:document.documentElement.dataset.display,background:getComputedStyle(document.documentElement).backgroundColor,border:getComputedStyle($('scrollUp')).borderTopWidth,beside:up.left>=pad.right&&down.top>=up.bottom&&down.right<=innerWidth,token:!!localStorage.getItem('realMediaRemoteToken')};})()`);
+   assert.equal(state.mode,mode);assert.equal(state.beside,true);assert.equal(state.token,true);assert.equal(state.background,mode==='dark'?'rgb(11, 16, 32)':mode==='light'?'rgb(245, 247, 251)':'rgb(255, 255, 255)');if(mode.startsWith('eink-'))assert.equal(state.border,'2px');
+   await remote.webContents.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+   await fs.writeFile(path.join(output,'remote-'+mode+'.png'),(await remote.webContents.capturePage()).toPNG());
+  }
+  await remote.reload();await delay(500);assert.equal(await remote.webContents.executeJavaScript('document.documentElement.dataset.display'),'eink-mono');assert.equal(await remote.webContents.executeJavaScript('isConnected'),true);
+  await remote.webContents.executeJavaScript(`$('remoteDisplay').value='dark';$('remoteDisplay').onchange()`);
   const press=async action=>{await remote.webContents.executeJavaScript(`document.querySelector('[data-action=${action}]').click()`);await delay(120);};const selected=()=>launcher.webContents.executeJavaScript('document.activeElement.dataset.id');
   const videoCommands=[];let remoteVideoVisible=true;native.setPlayer({state:()=>({current:{id:'file000',audio:false},videoVisible:remoteVideoVisible}),remoteInput(){},command(value){videoCommands.push(value.action);remoteVideoVisible=false;return true;}});
   await press('back');assert.equal(videoCommands.at(-1),'back','Paired remote Back reaches the video pause/back command');

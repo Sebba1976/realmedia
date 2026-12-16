@@ -1,4 +1,8 @@
-# Real Media Launcher v0.16.7
+# Real Media Launcher v0.16.8
+
+## v0.16.8 — Remote scrolling, TV arrows and display modes
+
+The mousepad has labelled scroll up/down buttons beside it, and play/pause uses fixed SVG artwork across Android, iOS and browsers. Tap the device title to select Dark, Light, E-ink high contrast colour or monochrome; the choice stays on that remote. TV items navigation uses Windows accessibility to focus neighbouring items in opened apps/websites and scroll them into view where supported. App keys restores the app's original arrow behaviour. Editing, unsupported screens, Home/Back and native playback controls retain their existing paths. Service support depends on the controls each app exposes; live Netflix/Apple TV/Prime navigation has not been verified. See [remote controls](docs/REMOTE-IDENTITY.md).
 
 ## v0.16.7 — Publish both mobile remotes with each release
 

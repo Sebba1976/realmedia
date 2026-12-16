@@ -76,6 +76,25 @@ foreach ($handle in [LaunchWindow]::Windows()) { $before[$handle] = $true }
 $line = [Console]::ReadLine()
 if (!$line) { exit }
 $config = $line | ConvertFrom-Json
+# Embedded web apps use a focus-only helper pinned to the launcher's own native window.
+# This route accepts directions only and can never close a window, click, or send arbitrary keys.
+
+if ($config.navigationWindow) {
+ $navigationWindow=[IntPtr]([long]$config.navigationWindow)
+ if(![LaunchWindow]::IsWindow($navigationWindow) -or [LaunchWindow]::Owner($navigationWindow) -ne $LauncherPid){exit}
+ while ($null -ne ($navigationLine=[Console]::ReadLine())) {
+  if($navigationLine -eq 'STOP'){break}
+  try {
+   if(!$navigationLine.StartsWith('INPUT ')){throw 'Unsupported navigation'}
+   $navigation=$navigationLine.Substring(6)|ConvertFrom-Json
+   if($navigation.spatial -ne $true -or $navigation.action -notin @('up','down','left','right')){throw 'Unsupported navigation'}
+   if(![LaunchWindow]::IsWindow($navigationWindow) -or [LaunchWindow]::Owner($navigationWindow) -ne $LauncherPid){throw 'Window changed'}
+   if(!(Get-Command Move-TvItem -ErrorAction SilentlyContinue)){. (Join-Path $PSScriptRoot 'tv-navigation.ps1')}
+   if(Move-TvItem $navigationWindow $navigation.action $true){[Console]::WriteLine('INPUT_OK')}else{[Console]::WriteLine('INPUT_FALLBACK')}
+  } catch {[Console]::WriteLine('INPUT_FALLBACK')}
+ }
+ exit
+}
 # A dedicated private session can send only media keys without focusing or tracking another app window.
 
 if ($config.systemMedia) {
@@ -148,11 +167,19 @@ while ($true) {
     [void][LaunchWindow]::FocusTarget($target)
     if ([LaunchWindow]::Owner([LaunchWindow]::GetForegroundWindow()) -ne $ownerId) { throw 'Target not focused' }
     $inputData=$command.Substring(6) | ConvertFrom-Json
+    # TV arrows use accessible item geometry; unsupported screens keep their original app keys.
+
+    if($inputData.spatial -eq $true -and $inputData.action -in @('up','down','left','right')) {
+     try {
+      if (!(Get-Command Move-TvItem -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'tv-navigation.ps1') }
+      if(Move-TvItem $target $inputData.action ([bool]$config.browser)) { [Console]::WriteLine('INPUT_OK'); continue }
+     } catch { }
+    }
     if($inputData.action -eq 'back' -and $config.browser) { $inputData.action='browserBack' }
     $moveX=[Math]::Max(-200,[Math]::Min(200,[int]$inputData.dx));$moveY=[Math]::Max(-200,[Math]::Min(200,[int]$inputData.dy))
     if($inputData.action -in @('screen-tap','screen-scroll')){[LaunchWindow]::ScreenInput($target,$inputData.action,[double]$inputData.x,[double]$inputData.y,$moveX,$moveY)}else{[LaunchWindow]::Inject($inputData.action,$moveX,$moveY)}
     [Console]::WriteLine('INPUT_OK')
-   } catch { [Console]::WriteLine('DENIED') }
+   } catch { [Console]::Error.WriteLine('Remote input: '+$_.Exception.Message); [Console]::WriteLine('DENIED') }
   }
   if ($command -eq 'CLOSE' -or $command -eq 'ALT_F4') {
    if ($target -eq [IntPtr]::Zero) { [Console]::WriteLine('NOT_FOUND') }

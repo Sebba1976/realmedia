@@ -19,7 +19,7 @@ test('the package gate rejects identity drift and missing real unpacked helpers'
  const pkg=JSON.parse(JSON.stringify(require('../package.json'))),input=path.join(root,'input'),resources=path.join(root,'dist/win-unpacked/resources');
  const write=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,value);};
  write(path.join(root,'package.json'),JSON.stringify(pkg));write(path.join(input,'package.json'),JSON.stringify({version:pkg.version}));
- for(const file of ['electron/main.cjs','electron/launch-session.cjs','electron/windows-shortcuts.cjs','icons/icon.ico','electron/launch-session.ps1','electron/window-mode.ps1','electron/video-host.ps1','electron/network-probe.ps1']){write(path.join(root,file),'fixture '+file);write(path.join(input,file),'fixture '+file);}
+ for(const file of ['electron/main.cjs','electron/launch-session.cjs','electron/windows-shortcuts.cjs','icons/icon.ico','electron/launch-session.ps1','electron/tv-navigation.ps1','electron/window-mode.ps1','electron/video-host.ps1','electron/network-probe.ps1']){write(path.join(root,file),'fixture '+file);write(path.join(input,file),'fixture '+file);}
  fs.mkdirSync(resources,{recursive:true});await asar.createPackageWithOptions(input,path.join(resources,'app.asar'),{unpack:'*.ps1'});
  write(path.join(resources,'mpv/mpv.exe'),'fixture');write(path.join(resources,'app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe'),'fixture');
  const effective=path.join(resources,'windows-build-identity.json'),identity={...pkg.build,version:pkg.version};write(effective,JSON.stringify(identity));assert.equal(fs.existsSync(path.join(root,'dist/builder-effective-config.yaml')),false);assert.equal(checkWindowsPackage(root),true);

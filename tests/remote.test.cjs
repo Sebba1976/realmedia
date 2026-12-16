@@ -10,6 +10,7 @@ test('local certificates validate their signature, key and network names',()=>{
  assert.ok(cert.verify(cert.publicKey));assert.ok(cert.checkPrivateKey(crypto.createPrivateKey(pair.key)));assert.equal(cert.checkIP('192.168.1.40'),'192.168.1.40');assert.equal(cert.checkHost('localhost'),'localhost');
 });
 test('remote actions are restricted and trackpad movement is bounded',()=>{
+ assert.deepEqual(validateAction({action:'right',spatial:true}),{action:'right',spatial:true});assert.deepEqual(validateAction({action:'left',spatial:false}),{action:'left',spatial:false});assert.deepEqual(validateAction({action:'up'}),{action:'up'});assert.throws(()=>validateAction({action:'up',spatial:'true'}),/navigation/);assert.deepEqual(validateAction({action:'home',spatial:true}),{action:'home'});
  assert.throws(()=>validateAction({action:'exec',command:'calc'}));assert.throws(()=>validateAction({action:'move',dx:NaN,dy:0}));assert.deepEqual(validateAction({action:'move',dx:900,dy:-300}),{action:'move',dx:200,dy:-200});
  const frame='11111111-1111-1111-1111-111111111111';assert.throws(()=>validateAction({action:'screen-tap',frame,x:2,y:.5}));assert.throws(()=>validateAction({action:'screen-tap',frame:'bad',x:.5,y:.5}));assert.deepEqual(validateAction({action:'screen-scroll',frame,x:.2,y:.3,dx:300,dy:-300}),{action:'screen-scroll',frame,x:.2,y:.3,dx:200,dy:-200});
 });

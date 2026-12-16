@@ -20,6 +20,8 @@ async function setup(){
   async loadURL(url){this.urls.push(url)}
   loadFile(file){this.file=file}
   send(channel,payload){this.messages.push({channel,payload})}
+  focus(){this.focused=true}
+  sendInputEvent(value){(this.inputEvents||=[]).push(value)}
  }
  class FakeWindow extends EventEmitter{
   static fromWebContents(){return windows[0]}
@@ -30,6 +32,7 @@ async function setup(){
   setFullScreen(value){this.fullScreen=value}
   show(){this.shown=true}
   focus(){this.focused=true}
+  getNativeWindowHandle(){const handle=Buffer.alloc(8);handle.writeBigUInt64LE(123n);return handle}
  }
  class FakeView{
   constructor(options){this.options=options;this.webContents=new FakeContents();views.push(this)}
@@ -79,6 +82,22 @@ test('remote settings require the launcher and remote Home requests Alt-F4 on th
  await env.handlers.get('shortcut:launch')({}, {url:'C:\\Media\\Player.exe',kind:'local'});
  await env.getRemote().onAction({action:'left'});assert.equal(env.sessions[0].lastInput.action,'left');
  await env.getRemote().onAction({action:'home'});assert.equal(env.sessions[0].command,'ALT_F4');assert.equal(env.windows[0].focused,true);
+});
+
+test('TV direction preferences reach only the active external app session',async()=>{
+ const env=await setup();await env.handlers.get('remote:status')({sender:env.windows[0].webContents});await env.handlers.get('shortcut:launch')({}, {url:'C:\\Media\\Player.exe',kind:'local'});
+ await env.getRemote().onAction({action:'right',spatial:true});assert.equal(env.sessions[0].lastInput.spatial,true);
+ await env.getRemote().onAction({action:'up',spatial:false});assert.equal(env.sessions[0].lastInput.spatial,false);
+ await env.getRemote().onAction({action:'home'});assert.equal(env.sessions[0].command,'ALT_F4');
+});
+
+test('embedded TV navigation stays pinned to its own window and falls back to native keys',async()=>{
+ const env=await setup();await env.handlers.get('remote:status')({sender:env.windows[0].webContents});await env.handlers.get('shortcut:launch')({}, {url:'https://example.org',mode:'same'});
+ const contents=env.views[0].webContents;
+ await env.getRemote().onAction({action:'right',spatial:true});assert.equal(env.sessions[0].options.target.navigationWindow,123);assert.equal(env.sessions[0].lastInput.action,'right');assert.equal(contents.inputEvents,undefined);
+ env.sessions[0].input=async()=> 'INPUT_FALLBACK';await env.getRemote().onAction({action:'down',spatial:true});assert.deepEqual(contents.inputEvents.map(event=>event.keyCode),['Down','Down']);
+ await env.getRemote().onAction({action:'left',spatial:false});assert.equal(env.sessions.length,1);assert.equal(contents.inputEvents.at(-1).keyCode,'Left');
+ await env.getRemote().onAction({action:'ok'});assert.equal(contents.inputEvents.at(-1).keyCode,'Enter');
 });
 
 test('Home closes the tracked launch before restoring the launcher',async()=>{

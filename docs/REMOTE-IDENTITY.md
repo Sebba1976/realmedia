@@ -1,6 +1,18 @@
 # Remote control, names and connection recovery
 
-Version 0.16.5 keeps working controls compact and makes connection tools available before pairing and when the previous host is unreachable. The immutable launcher ID remains internal for identity checks; users can find the PC by a readable name. The [Android APK guide](ANDROID-REMOTE.md) covers native installation and offline launcher discovery.
+Version 0.16.8 keeps working controls compact and makes connection tools available before pairing and when the previous host is unreachable. The immutable launcher ID remains internal for identity checks; users can find the PC by a readable name. The [Android APK guide](ANDROID-REMOTE.md) covers native installation and offline launcher discovery.
+
+## Mousepad, display modes and TV navigation
+
+Open Mouse / trackpad to use its dedicated Scroll up and Scroll down buttons beside the pad. One press sends one wheel step; two-finger scrolling remains available. Play/pause uses an inline SVG, so the phone's emoji/font renderer cannot change its artwork.
+
+Tap the launcher name at the top to open the remote menu. Display mode offers Dark, Light, E-ink high contrast colour and E-ink high contrast monochrome. E-ink modes use white backgrounds, black text/borders, clear focus outlines and no interface animations; monochrome also removes colour from shortcut artwork and the header icon. Colour mode retains artwork colours. These palettes apply to remote chrome, connection tools and shortcut tiles; live mirror pixels and the PC theme are unchanged. The selected mode is saved on that remote browser/WebView origin and is available offline. Changing it does not re-pair the device.
+
+App arrow navigation defaults to TV items. On Windows it uses the app's accessible control geometry to move focus left/right/up/down between buttons, links and other focusable items. OK remains native Enter. Off-screen targets are scrolled into view when they expose a scroll-item pattern. Text editing, native list selection and playback sliders retain normal keys. No compatible neighbour/provider, a slow query or switching to App keys uses the original arrow keys. This applies to tracked external app windows and embedded official website views; the existing local video arrow/volume/seek and launcher navigation paths remain.
+
+This uses [Microsoft UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-controltypesoverview), without modifying streaming-player scripts, browser profiles or DRM. Apps must expose suitable accessible controls and draw their focus indicator. It does not replace a desktop service with its Google TV application. Actual Netflix, Apple TV and Prime browsing/playback, physical phone rendering and e-ink panel refresh behaviour require device testing. A Windows fixture verifies control discovery and directional geometry; this development session denies foreground activation, so the interactive focus/Enter smoke could not pass here. Run `node tests/tv-navigation-smoke.cjs` on an interactive Windows desktop; `--read-only` checks provider discovery/geometry without foreground input.
+
+Android and iOS wrappers load these same controls from the updated launcher. The existing release workflow builds both mobile packages when the new version is committed/pushed to main; installing a desktop build locally does not publish a release. Pairing, host names and certificate settings are retained.
 
 ## Stable controls and quiet reconnection
 

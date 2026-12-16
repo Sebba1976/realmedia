@@ -22,6 +22,32 @@ body.shortcuts{background:var(--home-background,#0b1020);color:var(--home-text,#
 
 #remoteNotice{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:10px 14px;margin:0;border:1px solid #536586;border-radius:12px;background:#142039;color:#e6edf9;font-size:.85rem;z-index:10;pointer-events:none;box-shadow:0 4px 20px #0006}
 
+/* Scroll controls stay beside the mousepad; SVG artwork renders identically in phone WebViews and browsers. */
+
+.play-pause-icon{display:block;width:36px;height:32px;margin:auto;fill:currentColor}.pad-layout{display:grid;grid-template-columns:minmax(0,1fr) 82px;gap:10px;margin:12px 0}.pad-layout #pad{margin:0;min-width:0}.pad-scroll{display:flex;flex-direction:column;gap:10px}.pad-scroll button{flex:1;margin:0;padding:8px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:.78rem}.pad-scroll svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.pad-click{width:100%}select{font:inherit;width:100%;min-height:48px;padding:10px;border:1px solid #536586;border-radius:10px;background:#1b2945;color:inherit}#remoteMenu label{margin:12px 10px 6px;font-size:.85rem}#remoteMenu select{margin-bottom:8px}select:focus-visible{outline:3px solid #9bb9ff}
+
+/* Light and e-ink palettes affect remote chrome and tiles, without altering the PC theme or live mirror pixels. */
+
+:root[data-display="light"]{color-scheme:light;background:#f5f7fb;color:#17243b;--remote-page:#f5f7fb;--remote-panel:#fff;--remote-button:#e4ebf7;--remote-border:#61738e;--remote-muted:#405572;--remote-link:#17468e;--remote-active:#ccdafa;--remote-focus:#1549aa;--remote-danger:#9c1c30}
+:root[data-display^="eink-"]{color-scheme:light;background:#fff;color:#000;--remote-page:#fff;--remote-panel:#fff;--remote-button:#fff;--remote-border:#000;--remote-muted:#000;--remote-link:#003b80;--remote-active:#e1edff;--remote-focus:#003b80;--remote-danger:#8b0016}
+:root[data-display="eink-mono"]{--remote-link:#000;--remote-active:#ddd;--remote-focus:#000;--remote-danger:#000}
+:root:not([data-display="dark"])[data-display] body{background:var(--remote-page);color:inherit}
+:root:not([data-display="dark"])[data-display] :is(button,input,select){background:var(--remote-button);border-color:var(--remote-border);color:inherit}
+:root:not([data-display="dark"])[data-display] :is(#remoteMenu,#pad,#remoteNotice){background:var(--remote-panel);border-color:var(--remote-border);color:inherit}
+:root:not([data-display="dark"])[data-display] #remoteTitle,:root:not([data-display="dark"])[data-display] #remoteMenu button{background:transparent}
+:root:not([data-display="dark"])[data-display] :is(button:active,#remoteMenu button:hover){background:var(--remote-active)}
+:root:not([data-display="dark"])[data-display] :is(button,input,select):focus-visible{outline-color:var(--remote-focus)}
+:root:not([data-display="dark"])[data-display] :is(.hint,form p,#pad span,#shortcutsStatus){color:var(--remote-muted)}
+:root:not([data-display="dark"])[data-display] a{color:var(--remote-link)}
+:root:not([data-display="dark"])[data-display] #remoteMenu #forget{color:var(--remote-danger)}
+:root:not([data-display="dark"])[data-display] #connectionPanel{border-color:var(--remote-border)}
+:root:not([data-display="dark"])[data-display] .remote-shortcut{background:var(--remote-button)!important;color:inherit!important;border:1px solid var(--remote-border)!important}
+:root:not([data-display="dark"])[data-display] .shortcut-art{background:var(--remote-panel)!important;box-shadow:none!important}
+:root[data-display^="eink-"] :is(button,input,select,#remoteMenu,#connectionPanel,#remoteNotice,.shortcut-art){border:2px solid #000!important;box-shadow:none!important}
+:root[data-display^="eink-"] *{animation:none!important;transition:none!important;text-shadow:none!important;scroll-behavior:auto!important}
+:root[data-display^="eink-"] button:focus{outline:3px solid var(--remote-focus);outline-offset:2px}
+:root[data-display="eink-mono"] :is(#remoteHeader img,.shortcut-art img){filter:grayscale(1) contrast(1.25)}
+
 /* The mirror occupies the entire display with fitted, uncropped imagery and one small top close control. */
 
 body.mirroring{padding:0;overflow:hidden}body.mirroring #remoteHeader,body.mirroring #remoteMenu{display:none!important}body.mirroring #mirrorSection{position:fixed;inset:0;width:100%;height:100%;height:100dvh;background:#000;z-index:20;margin:0;padding:0}body.mirroring #mirrorSurface{position:absolute;inset:0;width:100%;height:100%;max-height:none;aspect-ratio:auto!important}body.mirroring .mirror-toolbar{position:absolute;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:2;margin:0;display:block}body.mirroring .mirror-toolbar>:not(#closeMirror){display:none}body.mirroring #closeMirror{display:block;width:42px;height:42px;min-height:42px;padding:7px;margin:0;border-radius:50%;font-size:20px;background:#142039cc;color:#fff;border:1px solid #8ba1c077}body.mirroring #mirrorStatus{position:absolute;top:max(8px,env(safe-area-inset-top));left:12px;right:64px;z-index:2;background:#142039cc;padding:6px;border-radius:8px;margin:0}#mirrorSection:fullscreen{width:100vw;height:100vh;height:100dvh}
