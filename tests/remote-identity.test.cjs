@@ -31,3 +31,15 @@ test('mDNS follows changed addresses, ignores unrelated queries and shuts down c
  mdns.emit('query',{questions:[{name:launcherHostname(id).toUpperCase()+'.',type:'A'}]});assert.equal(sent.at(-1).answers[0].data,address);assert.equal(sent.at(-1).answers[0].ttl,30);
  mdns.emit('error',Error('blocked'));assert.deepEqual(errors,['blocked']);instance.stop();assert.equal(sent.at(-1).answers[0].ttl,0);assert.equal(destroyed,true);assert.equal(tick,null);instance.stop();
 });
+
+test('Bonjour advertises a resolvable private endpoint and withdraws it without exposing pairing secrets',()=>{
+ const mdns=new EventEmitter(),sent=[];mdns.respond=(packet,callback)=>{sent.push(packet);callback?.();};mdns.destroy=()=>{};
+ const instance=advertiseLauncher({id,addresses:()=>['192.168.1.20'],service:{port:9291,scheme:'http',name:'Living Room'},create:()=>mdns,setTimer(){},clearTimer(){}});
+ mdns.emit('ready');
+ mdns.emit('query',{questions:[{name:'_realmedia._tcp.local',type:'PTR'}]});
+ const records=sent.at(-1).answers,ptr=records.find(x=>x.type==='PTR'),srv=records.find(x=>x.type==='SRV'),txt=records.find(x=>x.type==='TXT');
+ assert.equal(srv.name,ptr.data);assert.equal(srv.data.target,launcherHostname(id));assert.equal(srv.data.port,9291);
+ assert.ok(records.some(x=>x.type==='A'&&x.name===srv.data.target&&x.data==='192.168.1.20'));
+ assert.deepEqual(txt.data,['id='+id,'name=Living Room','scheme=http']);
+ instance.stop();assert.ok(sent.at(-1).answers.filter(x=>['PTR','SRV','TXT'].includes(x.type)).every(x=>x.ttl===0));
+});

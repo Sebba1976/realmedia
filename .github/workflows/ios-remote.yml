@@ -1,0 +1,36 @@
+name: iOS remote IPA
+
+# Build device binaries on Apple hardware without receiving Apple accounts, certificates or phone identifiers.
+
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - 'scripts/build-ios.cjs'
+      - 'BUILD-IOS.command'
+      - '.github/workflows/ios-remote.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Compile and verify the sideload IPA
+        run: node scripts/build-ios.cjs
+      - name: Upload IPA, checksum and build details
+        uses: actions/upload-artifact@v4
+        with:
+          name: Real-Media-Remote-iOS
+          path: |
+            dist/Real-Media-Remote-*-unsigned.ipa
+            dist/Real-Media-Remote-*-unsigned.ipa.sha256
+            dist/Real-Media-Remote-*-unsigned.ipa.build.json
+          if-no-files-found: error

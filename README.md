@@ -1,4 +1,8 @@
-# Real Media Launcher v0.16.5
+# Real Media Launcher v0.16.6
+
+## v0.16.6 — Sideloadable iPhone/iPad remote
+
+The native iOS remote includes an offline connection screen, saved host, Bonjour discovery and the existing PIN-paired remote interface/full-screen mirror. The launcher now advertises a standard Bonjour service alongside existing ID/name and Android discovery. The iOS remote IPA workflow builds a real arm64 device IPA on a GitHub Mac runner, verifies its native parser, icons/identity/code seal and checksum, and uploads it as an artifact. Your sideloading tool signs/provisions it with your Apple account; no Apple credentials are stored in the repository. See [iOS sideload/build instructions](docs/IOS-REMOTE.md). Existing desktop/Android build entry points remain unchanged.
 
 ## v0.16.5 — Full-screen mirror and Android APK
 

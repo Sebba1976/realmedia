@@ -18,20 +18,29 @@ function pcHostname(name){const value=String(name||'').toLowerCase();return /^[a
 
 // Resolve this name on the LAN with short-lived IPv4 records; advertise the preferred physical LAN.
 
-function advertiseLauncher({id,addresses,aliases=[],onError=()=>{},create=require('multicast-dns'),setTimer=setInterval,clearTimer=clearInterval}){
+function advertiseLauncher({id,addresses,aliases=[],service,onError=()=>{},create=require('multicast-dns'),setTimer=setInterval,clearTimer=clearInterval}){
  const hostname=launcherHostname(id),names=[...new Set([hostname,...aliases.filter(Boolean)])],blocked=new Set(),ownAddresses=new Set(addresses()),mdns=create({reuseAddr:true});
+ // Standard DNS-SD lets iOS discover the host through Bonjour without a raw multicast entitlement.
+
+ const serviceType='_realmedia._tcp.local',instance=hostname.slice(0,-6)+'.'+serviceType;
+ const serviceRecords=ttl=>!service?[]:[
+  {name:serviceType,type:'PTR',class:'IN',ttl,data:instance},
+  {name:instance,type:'SRV',class:'IN',flush:true,ttl,data:{priority:0,weight:0,port:service.port,target:hostname}},
+  {name:instance,type:'TXT',class:'IN',flush:true,ttl,data:['id='+id,'name='+String(service.name||'Launcher').slice(0,80),'scheme='+service.scheme]}
+ ];
  const records=(ttl,selected=names,type='A')=>{for(const ip of addresses())ownAddresses.add(ip);return selected.filter(name=>!blocked.has(name)).flatMap(name=>type==='TXT'?[{name,type:'TXT',class:'IN',flush:true,ttl,data:['rml-id='+id]}]:addresses().slice(0,1).map(data=>({name,type:'A',class:'IN',flush:true,ttl,data})));};
  let closed=false,last='',timer;
- const send=(ttl=30)=>{if(!closed){const answers=[...records(ttl),...records(ttl,names.filter(name=>name!==hostname),'TXT')];if(answers.length)mdns.respond({answers},error=>{if(error&&!closed)onError(error);});}};
+ const send=(ttl=30)=>{if(!closed){const answers=[...records(ttl),...records(ttl,names.filter(name=>name!==hostname),'TXT'),...serviceRecords(ttl)];if(answers.length)mdns.respond({answers},error=>{if(error&&!closed)onError(error);});}};
  mdns.on('error',onError);mdns.on('warning',onError);
  mdns.on('query',(packet,remote)=>{
   if(closed)return;
   if(remote&&!require('./remote-network.cjs').localAddress(remote.address))return;
-  const questions=(packet.questions||[]).filter(q=>names.includes(q.name.toLowerCase().replace(/\.$/,''))&&['A','TXT','ANY'].includes(q.type));
+  const questions=(packet.questions||[]).filter(q=>{const name=q.name.toLowerCase().replace(/\.$/,'');return names.includes(name)&&['A','TXT','ANY'].includes(q.type)||service&&[serviceType,instance].includes(name)&&['PTR','SRV','TXT','ANY'].includes(q.type);});
   if(!questions.length)return;
   // Legacy DNS clients use an ephemeral source port and need a unicast reply with the query ID.
 
-  const answers=questions.flatMap(q=>records(remote&&remote.port!==5353?10:30,[q.name.toLowerCase().replace(/\.$/,'')],q.type==='TXT'?'TXT':'A'));
+  const ttl=remote&&remote.port!==5353?10:30;
+  const answers=questions.flatMap(q=>{const name=q.name.toLowerCase().replace(/\.$/,'');return [serviceType,instance].includes(name)?[...serviceRecords(ttl),...records(ttl,[hostname])]:records(ttl,[name],q.type==='TXT'?'TXT':'A');});
   if(!answers.length)return;
   if(remote&&remote.port!==5353)mdns.respond({id:packet.id,questions,answers},remote,error=>{if(error&&!closed)onError(error);});else mdns.respond({answers},error=>{if(error&&!closed)onError(error);});
  });
