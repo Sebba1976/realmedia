@@ -102,7 +102,7 @@ jobs:
   ios:
     needs: prepare
     if: needs.prepare.outputs.publish == 'true'
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
