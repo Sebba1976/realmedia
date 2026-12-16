@@ -1,4 +1,10 @@
-# Real Media Launcher v0.16.4
+# Real Media Launcher v0.16.5
+
+## v0.16.5 — Full-screen mirror and Android APK
+
+Mirror screen now fills the viewport/native full-screen where available, with a small close button at the top right. The header/extra toolbar are hidden; fitted imagery, pinch/pan, tap and scrolling remain. Close, browser exit-full-screen and Android Back return to controls.
+
+The new **Real Media Remote** Android APK has a native connection screen and local launcher discovery available even without a host. It loads the existing PIN-paired remote from the PC, remembers its address, supports native full-screen and keeps normal HTTPS verification. Use the PC's HTTP option for certificate-free local setup. `BUILD-ANDROID.cmd` / `npm run build:android` produces a signed APK and checksum in dist using locally downloaded official tools. Preserve the private ignored Android signing files for future updates and second-computer builds. See [Android installation/build instructions](docs/ANDROID-REMOTE.md). BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain unchanged.
 
 ## v0.16.4 — Keep the remote stable during use
 

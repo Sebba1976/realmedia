@@ -5,6 +5,12 @@
 let mirrorOpen=false,mirrorGeneration=0,mirrorTimer,mirrorRequest,mirrorURL='',mirrorFrame='',mirrorBusy=false,mirrorScroll={dx:0,dy:0,x:.5,y:.5};
 const mirrorPoints=new Map();let mirrorStart,mirrorTravel=0,mirrorMultiple=false;
 let mirrorZoom=1,mirrorPan={x:0,y:0},mirrorGesture,mirrorGestureFrame;
+let mirrorFullscreen=false;
+
+// Use native full-screen when the browser supports it; the CSS viewport layout also works in installed PWAs.
+
+function enterMirrorFullscreen(){const section=$('mirrorSection');if(section.requestFullscreen)void section.requestFullscreen().catch(()=>{});}
+document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement===$('mirrorSection'))mirrorFullscreen=true;else if(mirrorFullscreen){mirrorFullscreen=false;if(mirrorOpen){closeMirror();showControls();}}});
 
 // Zoom the preview locally, preserving the pinch centre and bounded one-finger panning.
 
@@ -26,7 +32,7 @@ function updateMirrorGesture(){
 }
 $('mirrorReset').onclick=resetMirrorZoom;
 window.addEventListener('resize',()=>{mirrorGesture=null;applyMirrorZoom();});
-function closeMirror(){resetMirrorZoom();mirrorOpen=false;mirrorGeneration++;clearTimeout(mirrorTimer);mirrorRequest?.abort();mirrorPoints.clear();mirrorScroll.dx=mirrorScroll.dy=0;mirrorFrame='';$('mirrorSection').hidden=true;document.body.classList.remove('mirroring');$('toggleMirror').setAttribute('aria-expanded','false');$('mirrorImage').removeAttribute('src');if(mirrorURL)URL.revokeObjectURL(mirrorURL);mirrorURL='';}
+function closeMirror(){mirrorFullscreen=false;if(document.fullscreenElement===$('mirrorSection'))void document.exitFullscreen().catch(()=>{});resetMirrorZoom();mirrorOpen=false;mirrorGeneration++;clearTimeout(mirrorTimer);mirrorRequest?.abort();mirrorPoints.clear();mirrorScroll.dx=mirrorScroll.dy=0;mirrorFrame='';$('mirrorSection').hidden=true;document.body.classList.remove('mirroring');$('toggleMirror').setAttribute('aria-expanded','false');$('mirrorImage').removeAttribute('src');if(mirrorURL)URL.revokeObjectURL(mirrorURL);mirrorURL='';}
 async function refreshMirror(){
  if(!mirrorOpen||document.hidden||!token)return;
  const generation=mirrorGeneration,epoch=sessionEpoch;mirrorRequest=new AbortController();const request=mirrorRequest,timer=setTimeout(()=>request.abort(),8000);
@@ -36,7 +42,7 @@ async function refreshMirror(){
  }catch(error){if(mirrorOpen&&generation===mirrorGeneration&&epoch===sessionEpoch&&!document.hidden){$('mirrorStatus').textContent=error.name==='AbortError'?'Preview timed out. Retrying…':error.message;$('mirrorStatus').hidden=false;if(error.name==='AbortError'||error instanceof TypeError)error.reconnect=true;requestFailure(error);}}
  finally{clearTimeout(timer);if(mirrorOpen&&generation===mirrorGeneration&&!document.hidden)mirrorTimer=setTimeout(refreshMirror,500);}
 }
-$('toggleMirror').onclick=()=>{if(!isConnected){openConnection();return;}if(mirrorOpen){closeMirror();showControls();return;}showControls();selectedView='mirror';$('controls').hidden=true;$('connectionPanel').hidden=true;mirrorOpen=true;$('mirrorSection').hidden=false;resetMirrorZoom();document.body.classList.add('mirroring');$('toggleMirror').setAttribute('aria-expanded','true');void refreshMirror();};$('closeMirror').onclick=()=>{closeMirror();showControls();};
+$('toggleMirror').onclick=()=>{if(!isConnected){openConnection();return;}if(mirrorOpen){closeMirror();showControls();return;}showControls();selectedView='mirror';$('controls').hidden=true;$('connectionPanel').hidden=true;mirrorOpen=true;$('mirrorSection').hidden=false;resetMirrorZoom();document.body.classList.add('mirroring');$('toggleMirror').setAttribute('aria-expanded','true');enterMirrorFullscreen();void refreshMirror();};$('closeMirror').onclick=()=>{closeMirror();showControls();};
 
 // Ignore letterboxing and map each tap to the visible image rather than the surrounding phone screen.
 

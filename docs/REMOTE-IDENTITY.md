@@ -1,6 +1,6 @@
 # Remote control, names and connection recovery
 
-Version 0.16.4 keeps working controls compact and makes connection tools available before pairing and when the previous host is unreachable. The immutable launcher ID remains internal for identity checks; users can find the PC by a readable name.
+Version 0.16.5 keeps working controls compact and makes connection tools available before pairing and when the previous host is unreachable. The immutable launcher ID remains internal for identity checks; users can find the PC by a readable name. The [Android APK guide](ANDROID-REMOTE.md) covers native installation and offline launcher discovery.
 
 ## Stable controls and quiet reconnection
 
@@ -29,7 +29,7 @@ The header shows the custom name, or PC name when custom naming is off. Tap the 
 
 - **Remote controls**: Home, Back, direction arrows/OK, volume down/up, play/pause and mouse/trackpad. Setup details and the old Connected message stay hidden while working.
 - **Shortcuts**: responsive copies of existing pinned Home items, including names, images, colors, tile styling and Home ordering/sort. Selecting an item launches it using its existing settings and returns the phone to controls. The small back arrow returns without selecting. Existing PC save/close confirmations take priority.
-- **Mirror screen**: existing live preview, tap, two-finger scroll, pinch zoom and pan, with a compact back/Home/reset toolbar.
+- **Mirror screen**: full-viewport/native full-screen preview with a small top-right close button. Tap, two-finger scroll, pinch zoom and pan remain; closing resets zoom and returns to controls. Browser exit-full-screen and Android Back also provide an exit path. Fitted landscape imagery can have letterboxing in portrait orientation.
 - **Connection & find launchers**: search, saved address, PIN pairing and connection information. Shown automatically when disconnected.
 - **Forget this device**: removes this origin's pairing token and selected launcher. Remembered discovery addresses remain for recovery. Revoke all paired devices on the PC removes access everywhere.
 

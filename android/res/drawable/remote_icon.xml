@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Preserve the existing blue Real Media Remote graphic using Android vector paths. -->
+
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="192dp" android:height="192dp" android:viewportWidth="192" android:viewportHeight="192">
+    <path android:fillColor="#111827" android:pathData="M38,0 H154 Q192,0 192,38 V154 Q192,192 154,192 H38 Q0,192 0,154 V38 Q0,0 38,0" />
+    <path android:fillColor="#395bbb" android:pathData="M79,25 H113 Q135,25 135,47 V145 Q135,167 113,167 H79 Q57,167 57,145 V47 Q57,25 79,25" />
+    <path android:fillColor="#e6edf9" android:pathData="M69,85 a27,27 0,1 0,54 0 a27,27 0,1 0,-54 0 M72,133 a8,8 0,1 0,16 0 a8,8 0,1 0,-16 0 M104,133 a8,8 0,1 0,16 0 a8,8 0,1 0,-16 0" />
+    <path android:fillColor="#395bbb" android:pathData="M89,70 L110,85 L89,100 Z" />
+</vector>
