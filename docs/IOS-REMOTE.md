@@ -4,7 +4,7 @@ Version 0.16.6 adds a native iOS remote built by the **iOS remote IPA** workflow
 
 ## Get and install the IPA from Windows
 
-1. Open this repository's Actions → **iOS remote IPA**, choose a successful build and download the **Real-Media-Remote-iOS** artifact. Extract it to obtain `Real-Media-Remote-0.16.6-unsigned.ipa`, its SHA-256 checksum and build details. A local downloaded copy is also placed in dist when the build is retrieved during development.
+1. Open [GitHub Releases](https://github.com/Sebba1976/realmedia/releases) and download the matching `Real-Media-Remote-0.16.7-unsigned.ipa`. Its SHA-256 checksum and build details are attached alongside it. Feature-branch/standalone test builds remain available under Actions → **iOS remote IPA** → **Real-Media-Remote-iOS** artifact.
 2. Install a sideloading tool from its official source, such as [Sideloadly](https://sideloadly.io/), following its Windows Apple-driver/iTunes/iCloud prerequisites. Connect/unlock the iPhone or iPad and trust the computer when prompted.
 3. Drop the IPA into the sideloading tool, select the device and sign in there with your own Apple account to sign/provision and install it. Do not send Apple passwords, verification codes, certificates or private keys through chat or commit them to this repository.
 4. Follow iOS prompts to trust the developer under Settings → General → VPN & Device Management. Enable [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device) if iOS requires it.
@@ -31,7 +31,7 @@ The app declares Local Network usage and its Bonjour type. Discovery uses NetSer
 
 ## Build again
 
-GitHub builds a new IPA when iOS source/build workflow files are pushed on a branch, or through workflow dispatch once the workflow exists on the default branch. It uses read-only repository permissions, Xcode's Swift/UIKit/WebKit/CoreGraphics tools, no third-party iOS dependencies and no Apple-account secrets. It runs native Swift address-validation tests, compiles an arm64 device executable, compiles icons, checks the app seal/identity/structure and uploads IPA/checksum/build metadata as an Actions artifact. It does not merge branches, publish a release, sign into Apple or install onto a phone.
+The main release workflow builds a matching IPA on a Mac for every new version and attaches it, checksum and build record to the shared Windows/Android/iOS release. Publication waits for all platform builds and downloaded-asset checks. It uses Xcode's Swift/UIKit/WebKit/CoreGraphics tools, no third-party iOS dependencies and no Apple-account secrets. Native Swift address tests, arm64 device compilation, icons and code-seal/identity/structure checks remain required. Separate iOS feature-branch/dispatch builds use read-only repository permissions and upload Actions artifacts for review; they do not publish releases. Neither build signs into Apple or installs onto a phone.
 
 On a Mac with Xcode and Node.js:
 

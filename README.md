@@ -1,4 +1,8 @@
-# Real Media Launcher v0.16.6
+# Real Media Launcher v0.16.7
+
+## v0.16.7 — Publish both mobile remotes with each release
+
+Every new main-branch version now builds Windows, the signed Android APK and the iPhone/iPad sideload IPA before publication. Both remotes, their SHA-256 checksums and build records appear together in GitHub Releases. The final gate downloads and verifies all packages/source versions plus the Windows update manifest; a failed or missing platform leaves the release unpublished. Android CI uses the original signing identity from encrypted Actions secrets and checks its public fingerprint, preserving APK update compatibility. iOS still requires signing/provisioning with the user's Apple account in a sideloading tool. See [release setup](docs/UPDATES.md), [Android](docs/ANDROID-REMOTE.md) and [iOS](docs/IOS-REMOTE.md). Existing local build/run entry points remain available.
 
 ## v0.16.6 — Sideloadable iPhone/iPad remote
 

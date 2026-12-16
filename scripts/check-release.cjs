@@ -12,7 +12,7 @@ async function releaseNeeded({repository,version,token,request=fetch}){
 if(require.main===module){
  releaseNeeded({repository:process.env.UPDATES_REPOSITORY||process.env.GITHUB_REPOSITORY,version:require('../package.json').version,token:process.env.GH_TOKEN}).then(publish=>{
   if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,`publish=${publish}\n`);
-  console.log(publish?'New version or draft: build the Windows release.':'Version already published: keep it unchanged. Increment the app version for the next update.');
+  console.log(publish?'New version or draft: build Windows, Android and iOS packages.':'Version already published: keep it unchanged. Increment the app version for the next update.');
  }).catch(error=>{console.error(error.message);process.exitCode=1;});
 }
 module.exports={releaseNeeded};

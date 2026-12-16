@@ -1,11 +1,11 @@
 # Android remote APK and full-screen mirror
 
-Version 0.16.5 adds a directly installable **Real Media Remote** Android app and a full-screen mirror with a small close button at the top right. Use the updated Windows launcher to receive that mirror layout in both the APK and browser/PWA remote.
+Version 0.16.7 includes the directly installable **Real Media Remote** Android app and full-screen mirror with a small close button at the top right. Matching APKs are now attached automatically to each complete [GitHub release](https://github.com/Sebba1976/realmedia/releases).
 
 ## Install and connect
 
-1. Install `dist/Real-Media-Launcher-Setup-0.16.5.exe` on the launcher PC and keep Mobile remote control enabled.
-2. Copy `dist/Real-Media-Remote-0.16.5.apk` to the Android phone/tablet. Open it, allow installation from that browser/file manager when Android asks, and install **Real Media Remote**. Android 8.0/API 26 or newer with Android System WebView is required. This is a local APK, not a Play Store listing.
+1. Install the matching Windows Setup EXE from GitHub Releases on the launcher PC and keep Mobile remote control enabled.
+2. Download `Real-Media-Remote-0.16.7.apk` from that release, or copy a verified local build from dist, to the Android phone/tablet. Open it, allow installation from that browser/file manager when Android asks, and install **Real Media Remote**. Android 8.0/API 26 or newer with Android System WebView is required. This is an APK, not a Play Store listing.
 3. Connect the phone and PC to the same local network. Open the Android app and tap **Find active launchers**, or enter the name/address shown on the PC. **Living Room** maps to `http://rml-living-room.local:9291`; an IP such as `192.168.1.20` uses port 9291. Full HTTP/HTTPS addresses with explicit ports also work.
 4. Select the launcher and enter its existing PIN in the remote page. The app retains its last address and private WebView pairing storage for subsequent launches. APK and browser/PWA storage are separate, so pair once inside the Android app.
 
@@ -37,10 +37,10 @@ The script downloads official Temurin JDK 17 and Google Android API 35/build-too
 
 **Back up both private signing files securely:** `local-config/android-signing.p12` and `local-config/android-signing.json`. The JSON contains the keystore password. Both are ignored by Git and must never be added to a commit or release. Copy them securely to the second development PC before building updates there. Keep the signing identity for future APKs; if one file is missing the build refuses to replace an existing identity. A different signing key cannot update an already-installed APK without uninstalling it and losing that app's data. Tool caches and build intermediates can be recreated; the signing files cannot.
 
-`BUILD-WINDOWS.cmd` and `RUN-DEVELOPMENT.cmd` remain the desktop entry points. The current GitHub Windows workflow still publishes Windows artifacts; this APK is built locally. To distribute it through an existing release, attach only the APK and checksum after the matching release is ready, using GitHub's release page. Do not upload signing files or `.drm-tools`.
+`BUILD-WINDOWS.cmd` and `RUN-DEVELOPMENT.cmd` remain the desktop entry points. From 0.16.7 the GitHub release workflow also builds and attaches the APK, checksum and build record automatically. It checks the signer against `android/signing-certificate.sha256`; a missing or different key fails rather than generating a replacement. To configure an owner's existing local signing files as encrypted repository secrets, run `node scripts/android-ci-signing.cjs --configure` while authenticated to GitHub CLI. See [release setup](UPDATES.md). Never commit or attach signing files or `.drm-tools` to releases.
 
 ## Verification and limitations
 
-All 155 project checks pass. Browser smoke tests cover viewport and browser-native full-screen entry/exit, the close button, portrait/landscape layout, tap mapping, scrolling, pinch/pan, revocation and the previous stability behavior. Portrait/landscape captures were visually inspected. The Android source compiles to DEX and the APK passes Java address tests, v2/v3 signature verification, alignment, manifest identity/version and checksum checks. The Windows installer is built/guarded separately.
+All 161 project checks pass. Browser smoke tests cover viewport and browser-native full-screen entry/exit, the close button, portrait/landscape layout, tap mapping, scrolling, pinch/pan, revocation and the previous stability behavior. Portrait/landscape captures were visually inspected. The Android source compiles to DEX and the APK passes Java address tests, v2/v3 signature verification, alignment, manifest identity/version and checksum checks. The Windows installer is built/guarded separately.
 
-Physical Android installation, Android WebView/native full-screen callbacks, actual phone multicast reception, first-run dialogs and long-running phone use remain untested. No connected Android device or emulator was available for installation. The APK has not been uploaded to a release or store.
+Physical Android installation, Android WebView/native full-screen callbacks, actual phone multicast reception, first-run dialogs and long-running phone use remain untested. No connected Android device or emulator was available for installation. APK distribution is through GitHub Releases; no Play Store publication is configured.

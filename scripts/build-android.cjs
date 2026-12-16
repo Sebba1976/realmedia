@@ -6,6 +6,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('n
 const {setupAndroid}=require('./setup-android.cjs'),root=path.resolve(__dirname,'..');
 async function buildAndroid(){
  const tools=await setupAndroid(),version=require('../package.json').version,parts=version.split('.').map(Number),versionCode=parts[0]*1000000+parts[1]*10+parts[2];
+ const expectedSigner=(await fs.readFile(path.join(root,'android/signing-certificate.sha256'),'utf8')).trim();if(!/^[a-f0-9]{64}$/.test(expectedSigner))throw Error('Invalid public Android signer fingerprint');
  const work=await fs.mkdtemp(path.join(root,'.drm-tools/android-build-')),classes=path.join(work,'classes'),dex=path.join(work,'dex'),generated=path.join(work,'generated');
  for(const dir of [classes,dex,generated,path.join(root,'dist')])await fs.mkdir(dir,{recursive:true});
  const run=(file,args,env={})=>{const result=spawnSync(file,args,{encoding:'utf8',windowsHide:true,env:{...process.env,...env},maxBuffer:4*1024*1024});if(result.status!==0)throw Error((result.stdout+result.stderr).trim()||'Android build command failed');return result.stdout+result.stderr;};
@@ -26,17 +27,17 @@ async function buildAndroid(){
  const privateDir=path.join(root,'local-config'),record=path.join(privateDir,'android-signing.json'),keystore=path.join(privateDir,'android-signing.p12');await fs.mkdir(privateDir,{recursive:true});
  let signing;try{signing=JSON.parse(await fs.readFile(record,'utf8'));await fs.access(keystore);}catch(error){
   const existing=await Promise.all([record,keystore].map(file=>fs.access(file).then(()=>true,()=>false)));if(existing.some(Boolean))throw Error('Android signing files are incomplete. Restore both private files; do not replace an existing signing identity.');
-  signing={alias:'real-media-remote',password:crypto.randomBytes(32).toString('hex')};
-  run(tools.keytool,['-genkeypair','-keystore',keystore,'-storetype','PKCS12','-storepass:env','RML_ANDROID_STOREPASS','-alias',signing.alias,'-keyalg','RSA','-keysize','3072','-validity','10000','-dname','CN=Real Media Remote, O=Real Apps'],{RML_ANDROID_STOREPASS:signing.password});
-  await fs.writeFile(record,JSON.stringify(signing,null,2),{flag:'wx'});
+  throw Error('Restore the existing Android signing files or encrypted CI secrets. Published APK updates require the original signing identity.');
  }
  const apk=path.join(root,'dist','Real-Media-Remote-'+version+'.apk');
  run(tools.java,['-jar',tools.apksigner,'sign','--ks',keystore,'--ks-key-alias',signing.alias,'--ks-pass','env:RML_ANDROID_STOREPASS','--out',apk,aligned],{RML_ANDROID_STOREPASS:signing.password});
  const verification=run(tools.java,['-jar',tools.apksigner,'verify','--verbose','--print-certs',apk]);
  if(!verification.includes('Verified using v2 scheme (APK Signature Scheme v2): true')||!verification.includes('Verified using v3 scheme (APK Signature Scheme v3): true'))throw Error('APK signature verification did not pass');
+ const signer=/Signer #1 certificate SHA-256 digest: ([a-f0-9]{64})/.exec(verification)?.[1];if(signer!==expectedSigner)throw Error('Android signer differs from existing installed remote packages');
  run(tools.zipalign,['-c','4',apk]);
  const manifest=run(tools.aapt2,['dump','badging',apk]);if(!manifest.includes("package: name='com.realapps.mediaremote'")||!manifest.includes("versionName='"+version+"'")||!manifest.includes("launchable-activity: name='com.realapps.mediaremote.MainActivity'")||!/(?:minSdkVersion|sdkVersion):'26'/.test(manifest))throw Error('APK identity/version/entry point mismatch');
  const sha256=crypto.createHash('sha256').update(await fs.readFile(apk)).digest('hex');await fs.writeFile(apk+'.sha256',sha256+'  '+path.basename(apk)+'\n');
+ const source=run('git',['rev-parse','HEAD']).trim();await fs.writeFile(apk+'.build.json',JSON.stringify({version,build:versionCode,bundleId:'com.realapps.mediaremote',sourceCommit:source,signerSha256:signer,sha256},null,2));
  await fs.writeFile(path.join(work,'verification.txt'),manifest+'\n'+verification);
  console.log('PASS signed Android APK identity/version, v2/v3 signature and SHA-256: '+apk);
  return {apk,work};

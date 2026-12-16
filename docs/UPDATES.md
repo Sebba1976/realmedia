@@ -32,6 +32,22 @@ Since 0.16.0, the packaging hook writes resources/windows-build-identity.json fr
 
 For a manual CI-style publish, `npm run release:windows` requires UPDATES_REPOSITORY in owner/repository form and a GH_TOKEN able to publish there. Prefer the checked-in workflow so the draft is published only after its build/upload succeeds. Never put that token in package.json, local app update settings or a distributed executable.
 
+## Combined Windows, Android and iOS releases
+
+Starting with 0.16.7, a main-branch version push creates a draft and builds all three platforms. Windows retains its installer identity/runtime/package guards. Android runs native address tests, signs with the original release key and verifies its public signer fingerprint. The Mac job compiles/tests the iOS device IPA with an ad-hoc integrity seal, without Apple-account credentials. APK/IPA, `.sha256` and `.build.json` files attach to the same draft as the Windows installer, blockmap and latest.yml.
+
+The final publication job downloads every required asset, verifies sizes/checksums/source commits, checks Android signer continuity and the Windows manifest's installer hash, then publishes the complete release as latest. A failed build, absent mobile package, mismatched metadata or checksum blocks publication. Published releases remain immutable; reruns only replace assets in an unfinished draft. The iOS filename explicitly says unsigned because a sideloading tool must add the user's Apple-account/device provisioning.
+
+For owner setup, retain the existing private Android files in ignored local-config and run:
+
+```powershell
+node scripts/android-ci-signing.cjs --configure
+```
+
+This reads the checkout's GitHub origin and sends the existing keystore/alias/password directly to three encrypted Actions secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS and ANDROID_KEYSTORE_PASSWORD. Values are passed through stdin and never printed or committed. CI restores them only in the Android job; builds reject a different certificate than `android/signing-certificate.sha256`. Do not create a new key for each runner or share the signing files as release assets. Apple-account credentials are not used in CI.
+
+Local `npm run release:windows` still builds/uploads only Windows draft artifacts; it cannot publish a complete multi-platform release on its own. Use the checked-in combined workflow for final publication. `BUILD-ANDROID.cmd`, `BUILD-IOS.command`, `BUILD-WINDOWS.cmd` and `RUN-DEVELOPMENT.cmd` remain available for local development/builds.
+
 ## Private source repositories
 
 A separate public repository can host binary releases while the source remains private. Set the source repository's Actions variable UPDATES_REPOSITORY to the public owner/repository and its Actions secret RELEASE_TOKEN to a token with release/content write access to that destination. The workflow uses that destination in compiled update settings. Tokens stay in GitHub Actions; clients do not need the source repository credentials.
