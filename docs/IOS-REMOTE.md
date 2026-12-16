@@ -43,6 +43,8 @@ Or run `npm run build:ios`. Windows cannot run Apple's Xcode SDK compiler; its c
 
 ## Verification and rollback
 
-The development log records actual local checks and Mac build results. A compiled/sealed IPA is not proof of physical device installation, Apple-account signing, Wi-Fi Bonjour permission handling, TLS trust or long-running phone use. These need the user's actual iPhone/iPad and signing account.
+The [successful Mac build](https://github.com/Sebba1976/realmedia/actions/runs/49806951787) compiled source `9653de7f2a726b92db7d0cb3c87528985151daf4` using iPhoneOS26.5.sdk. Native Swift address tests, device compilation, icon/identity/structure checks, ad-hoc code-seal verification and artifact upload passed. The downloaded artifact checksum/source/version were independently checked in Windows; its Mach-O header/load commands confirm an arm64 iOS device executable. Local project checks passed all 156 tests, and actual mDNS/Bonjour packet tests and the Windows installer guard passed.
+
+The IPA is in `dist/Real-Media-Remote-0.16.6-unsigned.ipa`, with `.sha256` and `.build.json` sidecars. Its SHA-256 is `3efcd173e1f4f790f142eb18a2ea4ccb62c12859a2d60d182ee189ad2d6b575f`. Physical device installation, Apple-account signing, Wi-Fi permission handling, TLS trust and long-running phone use remain untested. These need the user's actual iPhone/iPad and signing account. No Apple account or device profile was supplied to the build.
 
 To roll back, reinstall/re-sign a previous same-identity IPA using your signing tool while preserving the app's data where supported. Reverse only reviewed iOS/discovery/build/docs/version changes in source. Do not delete PC media/profiles or reset PIN/certificates for an app rollback. Existing manual/UUID/Android discovery is retained alongside Bonjour.
