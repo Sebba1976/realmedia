@@ -8,7 +8,7 @@ const vm=require('node:vm');
 const {EventEmitter}=require('node:events');
 
 async function setup(){
- let remoteOptions;
+ let remoteOptions,streamingOptions;
  const handlers=new Map(), opened=[], openedPaths=[], processes=[], windows=[], views=[], added=[], removed=[], menus=[], sessions=[];
  const shell={openExternal:async url=>{opened.push(url)},openPath:async target=>{openedPaths.push(target);return ''}};
  class FakeContents extends EventEmitter{
@@ -61,6 +61,7 @@ async function setup(){
  vm.runInNewContext(source,{
   require:(id)=>{
    if(id==='electron')return electron;
+   if(id==='./streaming-host.cjs')return {createStreamingHost:async options=>{streamingOptions=options;return {kind:'streaming-host',helperPid:456,arm(){},stop(){},input:async()=> 'INPUT_OK',close:async()=> 'CLOSED'};}};
    if(id==='./launch-session.cjs')return {createLaunchSession:async options=>{const session={options,status:'CLOSED',closeCalls:0,arm(pid){this.pid=pid},stop(){this.stopped=true},async input(value){this.lastInput=value;return 'INPUT_OK'},async close(command){this.command=command;this.closeCalls++;return this.status}};sessions.push(session);return session}};
    if(id==='./remote-server.cjs')return {createRemoteServer:async options=>{remoteOptions=options;return {status:()=>({enabled:false}),stop:async()=>{}}}};
    if(id.startsWith('./'))return require(path.join(__dirname,'..','electron',id));
@@ -72,7 +73,7 @@ async function setup(){
   URL,queueMicrotask,setImmediate,Date,console,setTimeout,clearTimeout,
  },{filename:'main.cjs'});
  await new Promise(resolve=>setImmediate(resolve));
- return {handlers,opened,openedPaths,processes,windows,views,added,removed,menus,sessions,getRemote:()=>remoteOptions};
+ return {handlers,opened,openedPaths,processes,windows,views,added,removed,menus,sessions,getRemote:()=>remoteOptions,getStreaming:()=>streamingOptions};
 }
 
 test('remote settings require the launcher and remote Home requests Alt-F4 on the tracked app',async()=>{
@@ -98,6 +99,18 @@ test('embedded TV navigation stays pinned to its own window and falls back to na
  env.sessions[0].input=async()=> 'INPUT_FALLBACK';await env.getRemote().onAction({action:'down',spatial:true});assert.deepEqual(contents.inputEvents.map(event=>event.keyCode),['Down','Down']);
  await env.getRemote().onAction({action:'left',spatial:false});assert.equal(env.sessions.length,1);assert.equal(contents.inputEvents.at(-1).keyCode,'Left');
  await env.getRemote().onAction({action:'ok'});assert.equal(contents.inputEvents.at(-1).keyCode,'Enter');
+});
+
+test('streaming mode uses an owned private host without exposing its session over IPC',async()=>{
+ const env=await setup();await env.handlers.get('remote:status')({sender:env.windows[0].webContents});const result=await env.handlers.get('shortcut:launch')({}, {url:'https://tv.apple.com',mode:'streaming'});
+ assert.equal(result.type,'windows-streaming-webview2');assert.equal(result.session,undefined);assert.equal(env.sessions.length,0);assert.equal(env.getStreaming().url,'https://tv.apple.com');
+ await env.getRemote().onAction({action:'play-pause'});assert.equal(env.sessions.length,0,'Play/pause stays with owned media instead of a global media-key helper');assert.equal(await env.getRemote().onAction({action:'home'}),true);
+});
+
+test('native input refusals report the actual focus/target reason',async()=>{
+ const env=await setup();await env.handlers.get('remote:status')({sender:env.windows[0].webContents});await env.handlers.get('shortcut:launch')({}, {url:'C:\\Media\\Player.exe',kind:'local'});
+ env.sessions[0].input=async()=> 'FOCUS_DENIED';await assert.rejects(env.getRemote().onAction({action:'right'}),/could not focus/);
+ env.sessions[0].input=async()=> 'TARGET_UNAVAILABLE';await assert.rejects(env.getRemote().onAction({action:'right'}),/no longer available/);
 });
 
 test('Home closes the tracked launch before restoring the launcher',async()=>{
@@ -206,10 +219,10 @@ test('rejects unsupported website modes and executable javascript URLs',async()=
  assert.equal(env.views.length,0);
 });
 
-test('shortcut edit form keeps all three persisted values and UI passes mode to native bridge',()=>{
+test('shortcut edit form retains existing modes and adds opt-in streaming while passing the saved mode',()=>{
  const app=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
  assert.match(app,/mode:item\.mode\|\|'same'/);
- for(const mode of ['same','fullscreen','new'])assert.match(app,new RegExp(`<option value="${mode}"`));
+ for(const mode of ['same','fullscreen','new','streaming'])assert.match(app,new RegExp(`<option value="${mode}"`));
  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
  assert.match(html,/id="homeBtn"/);
 });

@@ -1,4 +1,10 @@
-# Real Media Launcher v0.16.8
+# Real Media Launcher v0.16.9
+
+## v0.16.9 — Restore native controls and include the Windows streaming host
+
+Native control now restores and verifies the tracked app's focus before sending input, including apps that reuse an existing background window such as Spotify. Tiny/disabled startup windows are skipped; unavailable windows, focus refusals and blocked input have separate messages. Home and other applications retain their existing close behavior.
+
+Website tiles now offer **Windows streaming player (WebView2; experimental)** in Edit → Website launch mode. This is a compiled, packaged Windows playback surface, replacing the previous lab-only work with a usable option. It uses persistent, separate site profiles and the normal Microsoft WebView2 runtime. A real silent E-AC-3 sample completed with six-channel decoder metadata; protected Apple TV/Prime/Disney playback and physical surround output remain unverified. Existing tiles keep their modes. See [streaming audio and verification](docs/STREAMING-AUDIO.md). BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd automatically prepare the host through package hooks.
 
 ## v0.16.8 — Remote scrolling, TV arrows and display modes
 

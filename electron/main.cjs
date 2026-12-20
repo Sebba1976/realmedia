@@ -11,6 +11,7 @@ const {validAppId,listStoreApps,storeIdFromPath}=require('./windows-apps.cjs');
 const {createPreview,imageExtensions}=require('./media-preview.cjs');
 const {normalizeButton,buttonBounds,attachEdgeReveal}=require('./home-button.cjs');
 const {createLaunchSession}=require('./launch-session.cjs');
+const {createStreamingHost}=require('./streaming-host.cjs');
 const {createRemoteServer}=require('./remote-server.cjs');
 const {createNativePlayer}=require('./native-player.cjs');
 const {createPlayerOverlay}=require('./player-overlay.cjs');
@@ -58,6 +59,10 @@ const remoteScreen=createRemoteScreen({getTarget:remoteScreenTarget});
 let systemMediaSession;
 let webNavigationSession;
 
+// Keep native refusal reasons useful without weakening the tracked-window input checks.
+
+function openedControlError(status){return Error(({FOCUS_DENIED:'Windows could not focus the opened app. Close any Windows permission prompt and try again.',TARGET_UNAVAILABLE:'The opened app window is no longer available. Reopen its launcher tile.',INPUT_BLOCKED:'Windows blocked input to the opened app.',DENIED:'Windows rejected input to the opened app.'})[status]||'Opened app is not ready for control: '+status);}
+
 // Use the same Windows accessibility navigation for the embedded official website surface.
 // An unavailable provider falls back to the original keys; no code enters streaming pages.
 
@@ -81,6 +86,7 @@ function remoteController(){
    return mainWindow.webContents.executeJavaScript('remoteHomeActivate('+JSON.stringify(action.key)+')');
   }
   if(['volume-up','volume-down','play-pause'].includes(action.action)){
+   if(activeLaunch?.kind==='streaming-host'&&action.action==='play-pause'){const status=await activeLaunch.input(action);if(status!=='INPUT_OK')throw openedControlError(status);return true;}
    if(nativePlayer?.state().current){if(action.action==='play-pause')return nativePlayer.command({action:'pause'});return nativePlayer.command({action:'volume',value:Math.max(0,Math.min(100,(nativePlayer.state().volume||0)+(action.action==='volume-up'?5:-5)))});}
    return systemMediaKey(action);
   }
@@ -90,7 +96,7 @@ function remoteController(){
   if(action.action==='home')return returnHome(true);
   if(photoViewerOpen){mainWindow?.webContents.send('remote:action',action);return true;}
   if(nativePlayer?.state().videoVisible){if(action.action==='up'||action.action==='down')return nativePlayer.command({action:'volume',value:Math.max(0,Math.min(100,(nativePlayer.state().volume||0)+(action.action==='up'?5:-5)))});if(action.action==='back')return nativePlayer.command({action:'back'});if(action.action==='ok')return nativePlayer.command({action:'pause'});if(action.action==='left'||action.action==='right')return nativePlayer.command({action:'seek',value:Math.max(0,(nativePlayer.state().time||0)+(action.action==='left'?-10:10))});}
-  if(activeLaunch){const status=await activeLaunch.input(action);if(status!=='INPUT_OK')throw Error('Opened app is not ready for control: '+status);return true;}
+  if(activeLaunch){const status=await activeLaunch.input(action);if(status!=='INPUT_OK')throw openedControlError(status);return true;}
   if(remoteView){
    const contents=remoteView.webContents;
    if(action.action==='back'){if(contents.canGoBack())contents.goBack();else return returnHome();return true;}
@@ -188,8 +194,9 @@ async function trackedLaunch(input,action,file){
  activeLaunch?.stop();activeLaunch=null;
  const url=typeof input==='string'?input:input?.url||'';
  const embedded=!file&&isWebUrl(url)&&(typeof input==='string'||!input?.mode||input.mode==='same');
+ const ownedStreaming=!file&&isWebUrl(url)&&input?.mode==='streaming';
  let session=null;
- if(process.platform==='win32'&&!embedded){
+ if(process.platform==='win32'&&!embedded&&!ownedStreaming){
   let executable=input?.executable||url;
   if(/\.lnk$/i.test(executable)&&typeof shell.readShortcutLink==='function'){try{executable=shell.readShortcutLink(executable).target||executable}catch{}}
   const appId=input?.appId||'';
@@ -199,10 +206,11 @@ async function trackedLaunch(input,action,file){
  }
  try{
   const result=await action();
+  session=result?.session||session;
   activeLaunch=session;
   session?.arm(result?.pid||0);
   if(!embedded&&!session&&process.platform==='win32')dialog.showErrorBox('Automatic close unavailable','The item opened, but its window could not be tracked. Home will return to the launcher; close this app manually.');
-  showReturnButton(input?.homeButton);return result;
+  showReturnButton(input?.homeButton);if(result?.session){const {session:privateSession,...publicResult}=result;return publicResult;}return result;
  }catch(error){session?.stop();throw error}
 }
 function resizeRemote(){
@@ -347,6 +355,12 @@ async function launch(input){
  if(typeof url!=='string'||url.length>4096)throw Error('Invalid shortcut');
  if(isWebUrl(url)){
   if(mode==='same')return openInsideLauncher(url);
+  if(mode==='streaming'){
+   if(process.platform!=='win32')throw Error('Windows streaming player requires Windows.');
+   const executable=app.isPackaged?path.join(process.resourcesPath,'streaming','RealMedia.Streaming.exe'):path.join(__dirname,'../vendor/streaming/RealMedia.Streaming.exe');
+   let host;host=await createStreamingHost({url,directory:path.join(app.getPath('userData'),'streaming-webview'),executable,spawn,bounds:mainWindow?.getBounds?.(),onClosed:()=>{if(activeLaunch===host&&!returnHomePromise)restore();}});
+   return {type:'windows-streaming-webview2',pid:host.helperPid,session:host};
+  }
   if(mode==='fullscreen'){
    const edge=await findEdge();
    if(!edge)throw Error('Microsoft Edge was not found. Choose Inside launcher or External normal.');

@@ -19,8 +19,13 @@ function checkWindowsPackage(root=path.resolve(__dirname,'..')){
   assert.equal(asar.statFile(archive,name).unpacked,true,'Native helper must be outside ASAR: '+file);
   assert.ok(fs.readFileSync(path.join(resources,'app.asar.unpacked',file)).equals(fs.readFileSync(path.join(root,file))),'Native helper must match source: '+file);
  }
- for(const file of ['electron/main.cjs','electron/launch-session.cjs','electron/windows-shortcuts.cjs','icons/icon.ico'])assert.ok(asar.extractFile(archive,file.split('/').join(path.sep)).equals(fs.readFileSync(path.join(root,file))),'Packaged source mismatch: '+file);
+ for(const file of ['electron/main.cjs','electron/launch-session.cjs','electron/streaming-host.cjs','electron/windows-shortcuts.cjs','icons/icon.ico'])assert.ok(asar.extractFile(archive,file.split('/').join(path.sep)).equals(fs.readFileSync(path.join(root,file))),'Packaged source mismatch: '+file);
  for(const file of ['mpv/mpv.exe','app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe'])assert.ok(fs.statSync(path.join(resources,file)).size>0,'Playback runtime missing: '+file);
+ // Publication also requires the owned browser binary, SDK redistributables and matching compiled sources.
+
+ const streaming=path.join(resources,'streaming'),record=JSON.parse(fs.readFileSync(path.join(streaming,'build.json'),'utf8')),crypto=require('node:crypto');assert.equal(record.version,pkg.version,'Streaming host version mismatch');
+ for(const file of ['RealMedia.Streaming.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','WebView2-LICENSE.txt'])assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(streaming,file))).digest('hex'),record.files[file],'Streaming host resource mismatch: '+file);
+ for(const file of ['electron/streaming-host.cs','electron/tv-navigation.ps1'])assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex'),record.sources[file],'Streaming host compiled source mismatch: '+file);
  console.log('PASS Windows package: original app ID/icon/installer, unpacked helpers, playback runtimes and version '+pkg.version);
  return true;
 }

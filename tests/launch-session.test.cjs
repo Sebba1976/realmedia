@@ -40,6 +40,16 @@ test('a missing native helper degrades safely without blocking the launch', asyn
   assert.equal(result, null); assert.equal(killed, true);
 });
 
+// Preserve actionable focus errors from the native helper instead of turning them into a timeout.
+
+test('native control failure statuses survive the private helper protocol',async()=>{
+ const child=new EventEmitter();child.stdout=new EventEmitter();child.stdin=new EventEmitter();child.kill=()=>{};let response='FOCUS_DENIED';
+ child.stdin.write=line=>{if(line.startsWith('INPUT '))queueMicrotask(()=>child.stdout.emit('data',response+'\n'));};
+ const session=await createLaunchSession({launcherPid:12,spawn:()=>{queueMicrotask(()=>child.stdout.emit('data','READY\n'));return child;}});
+ try{session.arm(123);for(const status of ['FOCUS_DENIED','TARGET_UNAVAILABLE','INPUT_BLOCKED']){response=status;assert.equal(await session.input({action:'right'}),status);}}
+ finally{session.stop();}
+});
+
 // Exercise the real media-only pipe without pressing any volume/play keys on the developer's PC.
 
 test('Windows media-only helper rejects window input and arbitrary commands', {skip:process.platform!=='win32',timeout:45000}, async t=>{

@@ -37,8 +37,36 @@ public static class LaunchWindow {
  public static void ScreenInput(IntPtr h,string action,double x,double y,int dx,int dy){var r=Bounds(h);var p=new Point{x=r.left+(int)(Math.Max(0,Math.Min(1,x))*(r.right-r.left-1)),y=r.top+(int)(Math.Max(0,Math.Min(1,y))*(r.bottom-r.top-1))};if(GetAncestor(WindowFromPoint(p),2)!=h)throw new Exception("Target is covered");if(!SetCursorPos(p.x,p.y))throw new Exception("Pointer denied");if(action=="screen-tap")Inject("click",0,0);else{if(dy!=0)Inject("scroll",0,dy);if(dx!=0){var input=new[]{new Input{data=new Data{mouse=new Mouse{data=unchecked((uint)-dx),flags=0x1000}}}};if(SendInput(1,input,Marshal.SizeOf(typeof(Input)))!=1)throw new Exception("Windows input denied");}}}
  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int command);
+ [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+ [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr h);
+ [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+ [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from,uint to,bool attach);
+ [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+ [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+ public static bool ControlWindow(IntPtr h){Rect r;return IsWindowVisible(h)&&IsWindowEnabled(h)&&(IsIconic(h)||GetWindowRect(h,out r)&&r.right-r.left>=100&&r.bottom-r.top>=80);}
+
+ // A remote request is not a local keystroke, so a background helper may lack foreground activation rights.
+ // Attach only responsive input queues briefly, detach in finally, then verify the original tracked target again.
+
  public static bool FocusTarget(IntPtr h) {
-  if(IsIconic(h))ShowWindow(h,9);bool result=SetForegroundWindow(h);Thread.Sleep(80);return result;
+  if(!IsWindow(h)||!IsWindowEnabled(h))return false;
+  if(IsIconic(h))ShowWindow(h,9);
+  if(GetForegroundWindow()==h)return true;
+  SetForegroundWindow(h);
+  for(int n=0;n<4;n++){if(GetForegroundWindow()==h)return true;Thread.Sleep(25);}
+  var foreground=GetForegroundWindow();if(foreground==IntPtr.Zero||IsHungAppWindow(h)||IsHungAppWindow(foreground))return false;
+  foreach(int key in new[]{16,17,18,91,92})if((GetAsyncKeyState(key)&0x8000)!=0)return false;
+  uint ignored,caller=GetCurrentThreadId(),front=GetWindowThreadProcessId(foreground,out ignored),target=GetWindowThreadProcessId(h,out ignored);
+  bool attachedFront=false,attachedTarget=false;
+  try{
+   if(front!=caller)attachedFront=AttachThreadInput(caller,front,true);
+   if(target!=caller&&target!=front)attachedTarget=AttachThreadInput(caller,target,true);
+   BringWindowToTop(h);SetForegroundWindow(h);
+  }finally{
+   if(attachedTarget)AttachThreadInput(caller,target,false);
+   if(attachedFront)AttachThreadInput(caller,front,false);
+  }
+  for(int n=0;n<12;n++){if(GetForegroundWindow()==h)return true;Thread.Sleep(25);}return false;
  }
  [StructLayout(LayoutKind.Sequential)] public struct Mouse {public int x,y;public uint data,flags,time;public UIntPtr extra;}
  [StructLayout(LayoutKind.Sequential)] public struct Key {public ushort code,scan;public uint flags,time;public UIntPtr extra;}
@@ -122,9 +150,11 @@ $deadline = [DateTime]::UtcNow.AddSeconds(20)
 while ($true) {
  if ($target -eq [IntPtr]::Zero -and [DateTime]::UtcNow -lt $deadline) {
   $foreground = [LaunchWindow]::GetForegroundWindow()
-  $candidates = @($foreground.ToInt64()) + @([LaunchWindow]::Windows() | Where-Object { !$before.ContainsKey($_) -and $_ -ne $foreground.ToInt64() })
+  $allWindows=@([LaunchWindow]::Windows())
+  $candidates = @($foreground.ToInt64()) + @($allWindows | Where-Object { !$before.ContainsKey($_) -and $_ -ne $foreground.ToInt64() }) + @($allWindows | Where-Object { $before.ContainsKey($_) -and $_ -ne $foreground.ToInt64() })
   foreach ($handle in $candidates) {
   $candidate = [IntPtr]$handle
+  if(![LaunchWindow]::ControlWindow($candidate)){continue}
   $candidateId = [LaunchWindow]::Owner($candidate)
   if ($candidateId -gt 0 -and $candidateId -ne $LauncherPid -and $candidateId -ne $PID) {
    $proc = Get-Process -Id $candidateId -ErrorAction SilentlyContinue
@@ -139,7 +169,7 @@ while ($true) {
     }
     if ($associatedExe) { $matches = $matches -or ($proc.Path -and $proc.Path -ieq $associatedExe) }
     if ($config.file) { $matches = $matches -or ($title.IndexOf([IO.Path]::GetFileName($config.file), [StringComparison]::OrdinalIgnoreCase) -ge 0) }
-    if ($config.browser) { $matches = $matches -or $proc.ProcessName -in @('msedge','chrome','firefox','brave','opera','vivaldi') }
+    if ($config.browser -and ($candidate -eq $foreground -or !$before.ContainsKey($handle))) { $matches = $matches -or $proc.ProcessName -in @('msedge','chrome','firefox','brave','opera','vivaldi') }
     # A new unrelated window is never sufficient evidence of a launch match.
     if ($matches) {
      $target = $candidate; $ownerId = $candidateId; $startedTicks = $proc.StartTime.ToUniversalTime().Ticks
@@ -163,7 +193,8 @@ while ($true) {
   }
   if ($command.StartsWith('INPUT ')) {
    try {
-    if ($target -eq [IntPtr]::Zero -or ![LaunchWindow]::IsWindow($target) -or [LaunchWindow]::Owner($target) -ne $ownerId) { throw 'Target unavailable' }
+    $current=Get-Process -Id $ownerId -ErrorAction SilentlyContinue
+    if ($target -eq [IntPtr]::Zero -or ![LaunchWindow]::IsWindow($target) -or !$current -or [LaunchWindow]::Owner($target) -ne $ownerId -or $current.StartTime.ToUniversalTime().Ticks -ne $startedTicks) { throw 'Target unavailable' }
     [void][LaunchWindow]::FocusTarget($target)
     if ([LaunchWindow]::Owner([LaunchWindow]::GetForegroundWindow()) -ne $ownerId) { throw 'Target not focused' }
     $inputData=$command.Substring(6) | ConvertFrom-Json
@@ -179,7 +210,10 @@ while ($true) {
     $moveX=[Math]::Max(-200,[Math]::Min(200,[int]$inputData.dx));$moveY=[Math]::Max(-200,[Math]::Min(200,[int]$inputData.dy))
     if($inputData.action -in @('screen-tap','screen-scroll')){[LaunchWindow]::ScreenInput($target,$inputData.action,[double]$inputData.x,[double]$inputData.y,$moveX,$moveY)}else{[LaunchWindow]::Inject($inputData.action,$moveX,$moveY)}
     [Console]::WriteLine('INPUT_OK')
-   } catch { [Console]::Error.WriteLine('Remote input: '+$_.Exception.Message); [Console]::WriteLine('DENIED') }
+   } catch {
+    $reason=switch -Exact ($_.Exception.Message) {'Target unavailable' {'TARGET_UNAVAILABLE'} 'Target not focused' {'FOCUS_DENIED'} default {'INPUT_BLOCKED'}}
+    [Console]::WriteLine($reason)
+   }
   }
   if ($command -eq 'CLOSE' -or $command -eq 'ALT_F4') {
    if ($target -eq [IntPtr]::Zero) { [Console]::WriteLine('NOT_FOUND') }

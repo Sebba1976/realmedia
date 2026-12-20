@@ -20,7 +20,7 @@ async function createLaunchSession({spawn, launcherPid, target = {}, timeoutMs =
       const line = buffer.slice(0, newline).trim(); buffer = buffer.slice(newline + 1);
       if (line === 'READY') readyResolve(true);
       else if(line.startsWith('WINDOW ')){try{finish(JSON.parse(line.slice(7)));}catch{finish('UNAVAILABLE');}}
-      else if (['CLOSED', 'PENDING', 'NOT_FOUND', 'DENIED', 'INPUT_OK','INPUT_FALLBACK'].includes(line)) finish(line);
+      else if (['CLOSED', 'PENDING', 'NOT_FOUND', 'DENIED', 'INPUT_OK','INPUT_FALLBACK','FOCUS_DENIED','TARGET_UNAVAILABLE','INPUT_BLOCKED'].includes(line)) finish(line);
     }
   });
   child.once('error', () => {readyResolve(false); stop();});
