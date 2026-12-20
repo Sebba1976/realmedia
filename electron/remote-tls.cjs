@@ -18,7 +18,10 @@ function createCertificate(hosts) {
   seq(oid('551d13'),der(1,[255]),der(4,seq(der(1,[255])))),
   seq(oid('551d11'),der(4,seq(...sans)))
  ));
- const serial=crypto.randomBytes(16);serial[0]&=127;
+ // DER requires a positive serial with no redundant leading zero byte.
+ // Keep the random serial nonzero and minimally encoded without changing existing saved certificates.
+
+ const serial=crypto.randomBytes(16);serial[0]=(serial[0]&127)||1;
  const tbs=seq(der(0xa0,der(2,[2])),der(2,serial),algorithm(),name,seq(date(new Date(now-86400000)),date(until)),name,publicKey.export({type:'spki',format:'der'}),extensions);
  const certificate=seq(tbs,algorithm(),der(3,[0],crypto.sign('sha256',tbs,privateKey)));
  return {key:privateKey.export({type:'pkcs8',format:'pem'}),cert:pem('CERTIFICATE',certificate),expires:until.toISOString()};

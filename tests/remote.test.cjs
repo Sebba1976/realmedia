@@ -9,6 +9,14 @@ test('local certificates validate their signature, key and network names',()=>{
  const pair=createCertificate(['localhost','127.0.0.1','192.168.1.40']);const cert=new crypto.X509Certificate(pair.cert);
  assert.ok(cert.verify(cert.publicKey));assert.ok(cert.checkPrivateKey(crypto.createPrivateKey(pair.key)));assert.equal(cert.checkIP('192.168.1.40'),'192.168.1.40');assert.equal(cert.checkHost('localhost'),'localhost');
 });
+
+// Force the rare serial prefix that previously made OpenSSL refuse a newly generated certificate.
+
+test('a leading-zero random serial produces a certificate accepted by the real TLS stack',t=>{
+ const original=crypto.randomBytes;t.mock.method(crypto,'randomBytes',size=>size===16?Buffer.from('00010000000000000000000000000000','hex'):original(size));
+ const pair=createCertificate(['localhost','127.0.0.1']);assert.doesNotThrow(()=>require('node:tls').createSecureContext({key:pair.key,cert:pair.cert}));
+ const cert=new crypto.X509Certificate(pair.cert);assert.ok(cert.verify(cert.publicKey));assert.ok(cert.checkPrivateKey(crypto.createPrivateKey(pair.key)));
+});
 test('remote actions are restricted and trackpad movement is bounded',()=>{
  assert.deepEqual(validateAction({action:'right',spatial:true}),{action:'right',spatial:true});assert.deepEqual(validateAction({action:'left',spatial:false}),{action:'left',spatial:false});assert.deepEqual(validateAction({action:'up'}),{action:'up'});assert.throws(()=>validateAction({action:'up',spatial:'true'}),/navigation/);assert.deepEqual(validateAction({action:'home',spatial:true}),{action:'home'});
  assert.throws(()=>validateAction({action:'exec',command:'calc'}));assert.throws(()=>validateAction({action:'move',dx:NaN,dy:0}));assert.deepEqual(validateAction({action:'move',dx:900,dy:-300}),{action:'move',dx:200,dy:-200});
