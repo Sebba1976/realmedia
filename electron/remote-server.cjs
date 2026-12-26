@@ -9,10 +9,13 @@ const {launcherHostname,customHostname,pcHostname,advertiseLauncher}=require('./
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 const {localAddress,networkAddresses,certificateWarning}=require('./remote-network.cjs');
 const addresses=()=>networkAddresses(os.networkInterfaces());
-const actions=new Set(['up','down','left','right','ok','back','home','move','click','scroll','screen-tap','screen-scroll','menu','hide-pointer','volume-up','volume-down','play-pause','shortcut']);
+const actions=new Set(['up','down','left','right','ok','back','home','move','click','scroll','screen-tap','screen-scroll','menu','hide-pointer','volume-up','volume-down','play-pause','shortcut','subtitle']);
 function validateAction(data){
  if(!data||!actions.has(data.action))throw Error('Unsupported remote action');
  const result={action:data.action};
+ // Subtitle changes require a concrete current-file token and an available positive track ID, or Off.
+
+ if(data.action==='subtitle'){if(typeof data.media!=='string'||! /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(data.media))throw Error('Invalid subtitle video');if(data.track!=='no'&&(!Number.isSafeInteger(data.track)||data.track<1))throw Error('Invalid subtitle track');result.media=data.media;result.track=data.track;}
  // Only a boolean on directional input can request accessibility-based item navigation.
 
  if(['up','down','left','right'].includes(data.action)&&data.spatial!==undefined){if(typeof data.spatial!=='boolean')throw Error('Invalid navigation mode');result.spatial=data.spatial;}
@@ -21,7 +24,7 @@ function validateAction(data){
  if(data.action==='move'||data.action==='scroll'||data.action==='screen-scroll')for(const key of ['dx','dy']){if(typeof data[key]!=='number'||!Number.isFinite(data[key]))throw Error('Invalid movement');result[key]=Math.max(-200,Math.min(200,Math.round(data[key])));}
  return result;
 }
-async function createRemoteServer({directory,onAction,onScreen,onShortcuts,port=9292,setupPort=9291,discovery=true,identityDiscovery=true}){
+async function createRemoteServer({directory,onAction,onScreen,onShortcuts,onSubtitles,port=9292,setupPort=9291,discovery=true,identityDiscovery=true}){
  await fs.mkdir(directory,{recursive:true});
  const filename=path.join(directory,'remote-settings.json');
  let settings;
@@ -73,6 +76,7 @@ async function createRemoteServer({directory,onAction,onScreen,onShortcuts,port=
     const token=req.headers.authorization?.replace(/^Bearer /,'');
     if(!token||!settings.devices.some(device=>device.hash===hash(token)))return json(res,401,{error:'Pair this device using the launcher PIN'});
     if(req.method==='GET'&&route==='/api/status')return json(res,200,publicIdentity(secure));
+    if(req.method==='GET'&&route==='/api/subtitles'){if(!onSubtitles)return json(res,409,{error:'Subtitle selection is not available in this player'});return json(res,200,await onSubtitles());}
     if(req.method==='GET'&&route==='/api/shortcuts'){if(!onShortcuts)return json(res,409,{error:'Shortcuts are not ready'});return json(res,200,await onShortcuts());}
     if(req.method==='GET'&&route==='/api/screen'){
      if(!onScreen)return json(res,409,{error:'Screen preview unavailable'});

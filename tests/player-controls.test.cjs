@@ -4,6 +4,13 @@
 
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createPlayerControls}=require('../electron/player-controls.cjs');
+
+test('track selection holds the idle timer and closing resumes the usual five-second fade',()=>{
+ const callbacks=new Map();let serial=0;const controls=createPlayerControls(()=>{},{setTimeout(fn,ms){assert.equal(ms,5000);const id=++serial;callbacks.set(id,()=>{callbacks.delete(id);fn();});return id;},clearTimeout(id){callbacks.delete(id);}});
+ controls.start();assert.equal(callbacks.size,1);controls.menu(true);assert.equal(callbacks.size,0);controls.local();assert.equal(callbacks.size,0);assert.equal(controls.state().controlsVisible,true);
+ controls.menu(false);assert.equal(callbacks.size,1);[...callbacks.values()][0]();assert.equal(controls.state().controlsVisible,false);
+ controls.local();controls.menu(true);controls.remote();assert.equal(controls.state().controlsVisible,false);controls.local();assert.equal(callbacks.size,1);controls.dispose();
+});
 test('controls hide after five seconds and local input restarts the delay',()=>{
  let callback,delay,cleared=0;const states=[];
  const controls=createPlayerControls(state=>states.push(state),{setTimeout(fn,ms){callback=fn;delay=ms;return 1;},clearTimeout(){cleared++;}});

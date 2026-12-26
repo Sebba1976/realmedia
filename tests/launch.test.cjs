@@ -113,6 +113,11 @@ test('native input refusals report the actual focus/target reason',async()=>{
  env.sessions[0].input=async()=> 'TARGET_UNAVAILABLE';await assert.rejects(env.getRemote().onAction({action:'right'}),/no longer available/);
 });
 
+test('subtitle status is unavailable without a local video and only the launcher may route track keys',async()=>{
+ const env=await setup();await env.handlers.get('remote:status')({sender:env.windows[0].webContents});assert.equal(env.getRemote().onSubtitles().available,false);
+ assert.equal(env.handlers.get('player:track-key')({sender:env.windows[0].webContents},'down'),false);assert.throws(()=>env.handlers.get('player:track-key')({sender:{}},'ok'),/Launcher only/);
+});
+
 test('Home closes the tracked launch before restoring the launcher',async()=>{
  const env=await setup();
  await env.handlers.get('shortcut:launch')({}, {url:'C:\\Media\\Player.exe',kind:'local'});

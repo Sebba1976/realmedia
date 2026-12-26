@@ -33,7 +33,7 @@ test('legacy pairing and certificate are preserved until explicit permanent-addr
 });
 test('PIN handshake gates control, persists devices, rejects hostile origins and revokes access',async t=>{
  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'rml-remote-test-'));const port=22000+Math.floor(Math.random()*5000),seen=[];
- let captures=0;let server=await createRemoteServer({directory,port,setupPort:port+1,discovery:false,identityDiscovery:false,onScreen:async()=>{captures++;return {id:'11111111-1111-1111-1111-111111111111',image:Buffer.from('jpeg')};},onAction:async value=>{seen.push(value);return true;}});
+ let captures=0,subtitleReads=0;let server=await createRemoteServer({directory,port,setupPort:port+1,discovery:false,identityDiscovery:false,onSubtitles:()=>{subtitleReads++;return {available:true,tracks:[{id:1,label:'English'}]};},onScreen:async()=>{captures++;return {id:'11111111-1111-1111-1111-111111111111',image:Buffer.from('jpeg')};},onAction:async value=>{seen.push(value);return true;}});
  t.after(async()=>{await server.stop();await fs.rm(directory,{recursive:true,force:true});});
  assert.equal(server.status().enabled,false);await assert.rejects(server.configure({enabled:true}));await assert.rejects(server.configure({enabled:true,pin:'12'}));
  await server.configure({enabled:true,pin:'1357'});
@@ -44,8 +44,10 @@ test('PIN handshake gates control, persists devices, rejects hostile origins and
  assert.equal((await request('/api/control',{action:'home'})).code,401);
  assert.equal((await request('/api/status',null,null,null,'attacker.local:'+port)).code,403);
  assert.equal((await request('/api/screen')).code,401);assert.equal(captures,0);
+ assert.equal((await request('/api/subtitles')).code,401);assert.equal(subtitleReads,0);
  assert.equal((await request('/api/pair',{pin:'0000'})).code,401);
  const paired=await request('/api/pair',{pin:'1357'});assert.equal(paired.code,200);const token=paired.body.token;assert.equal(paired.body.id,originalStatus.id);assert.equal(paired.body.stableUrl,originalStatus.stableUrl);
+ assert.equal((await request('/api/subtitles',null,token,'https://attacker.example')).code,403);assert.equal(subtitleReads,0);assert.equal((await request('/api/subtitles',null,token)).body.tracks[0].label,'English');assert.equal(subtitleReads,1);
  assert.equal((await request('/api/status',null,token,null,originalStatus.hostname+':'+port)).body.id,originalStatus.id);
  assert.equal((await request('/api/control',{action:'home'},token,'https://attacker.example')).code,403);
  assert.equal((await request('/api/screen',null,token,'https://attacker.example')).code,403);assert.equal(captures,0);assert.equal((await request('/api/screen',null,token)).body,'jpeg');assert.equal(captures,1);

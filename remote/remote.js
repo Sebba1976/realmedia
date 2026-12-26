@@ -32,7 +32,7 @@ function rememberKnown(info,origin){
  knownLaunchers=knownLaunchers.slice(0,40);localStorage.setItem('realMediaKnownLaunchers',JSON.stringify(knownLaunchers));
 }
 function closeMenu(){$('remoteMenu').hidden=true;$('remoteTitle').setAttribute('aria-expanded','false');}
-function showControls(){if(typeof closeMirror==='function')closeMirror();selectedView='controls';document.body.classList.remove('shortcuts','mirroring');$('shortcutsSection').hidden=true;$('controls').hidden=!isConnected;if(isConnected){connectionRequested=false;$('connectionPanel').hidden=true;}closeMenu();}
+function showControls(){if(typeof closeMirror==='function')closeMirror();selectedView='controls';document.body.classList.remove('shortcuts','mirroring');$('shortcutsSection').hidden=true;$('subtitlesSection').hidden=true;$('controls').hidden=!isConnected;if(isConnected){connectionRequested=false;$('connectionPanel').hidden=true;}closeMenu();}
 function openConnection(){showControls();connectionRequested=true;$('connectionPanel').hidden=false;$('launcherId').focus();}
 function connectionState(value){isConnected=value;if(!value){showControls();$('controls').hidden=true;$('connectionPanel').hidden=false;}else{$('pair').hidden=true;$('connectionPanel').hidden=!connectionRequested;$('controls').hidden=selectedView!=='controls';}}
 function message(value){const text=value==='Connected'?'':String(value||'');$('status').textContent=text;$('status').hidden=!text;if(text&&!isConnected)$('connectionPanel').hidden=false;}
@@ -163,6 +163,20 @@ async function showShortcuts(){
  }catch(error){$('shortcutsStatus').textContent=error.message;requestFailure(error);}
 }
 $('showShortcuts').onclick=()=>void showShortcuts();
+
+// Read subtitle choices only from the paired launcher; choices are tied to the video that supplied them.
+
+let subtitleRequest=0;
+async function showSubtitles(){
+ if(!isConnected){openConnection();return;}showControls();selectedView='subtitles';$('controls').hidden=true;$('subtitlesSection').hidden=false;const request=++subtitleRequest,epoch=sessionEpoch;
+ $('subtitlesStatus').textContent='Loading subtitles…';$('subtitleChoices').replaceChildren();
+ try{const model=await api('subtitles');if(request!==subtitleRequest||epoch!==sessionEpoch||selectedView!=='subtitles')return;healthy();
+  if(!model.available){$('subtitlesStatus').textContent=model.message||'No video is playing in the launcher.';return;}
+  $('subtitlesStatus').textContent=model.tracks?.length?(model.name||'Current video'):'This video has no available subtitle tracks.';
+  for(const track of [{id:'no',label:'Subtitles off'},...(model.tracks||[])]){const button=document.createElement('button');button.type='button';button.textContent=track.label;button.setAttribute('aria-pressed',String(track.id===model.selected));button.onclick=async()=>{button.disabled=true;try{if(await send('subtitle',{media:model.media,track:track.id})){if(selectedView==='subtitles'&&request===subtitleRequest)showControls();}else if(selectedView==='subtitles')$('subtitlesStatus').textContent='Selection was not applied. Refresh the list and try again.';}finally{button.disabled=false;}};$('subtitleChoices').append(button);}
+ }catch(error){if(request===subtitleRequest&&epoch===sessionEpoch&&selectedView==='subtitles'){$('subtitlesStatus').textContent=error.message;requestFailure(error);}}
+}
+$('showSubtitles').onclick=()=>void showSubtitles();$('subtitlesBack').onclick=showControls;$('refreshSubtitles').onclick=()=>void showSubtitles();
 let installEvent;window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installEvent=event;$('install').hidden=false;});$('install').onclick=async()=>{await installEvent?.prompt();$('install').hidden=true;};
 // Check while open and on wake/reconnection; offline failures do not disturb controls or saved pairing.
 

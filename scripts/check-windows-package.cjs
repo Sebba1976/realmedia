@@ -19,7 +19,7 @@ function checkWindowsPackage(root=path.resolve(__dirname,'..')){
   assert.equal(asar.statFile(archive,name).unpacked,true,'Native helper must be outside ASAR: '+file);
   assert.ok(fs.readFileSync(path.join(resources,'app.asar.unpacked',file)).equals(fs.readFileSync(path.join(root,file))),'Native helper must match source: '+file);
  }
- for(const file of ['electron/main.cjs','electron/launch-session.cjs','electron/streaming-host.cjs','electron/windows-shortcuts.cjs','icons/icon.ico'])assert.ok(asar.extractFile(archive,file.split('/').join(path.sep)).equals(fs.readFileSync(path.join(root,file))),'Packaged source mismatch: '+file);
+ for(const file of ['electron/main.cjs','electron/launch-session.cjs','electron/streaming-host.cjs','electron/subtitle-controls.cjs','electron/windows-shortcuts.cjs','icons/icon.ico'])assert.ok(asar.extractFile(archive,file.split('/').join(path.sep)).equals(fs.readFileSync(path.join(root,file))),'Packaged source mismatch: '+file);
  for(const file of ['mpv/mpv.exe','app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe'])assert.ok(fs.statSync(path.join(resources,file)).size>0,'Playback runtime missing: '+file);
  // Publication also requires the owned browser binary, SDK redistributables and matching compiled sources.
 

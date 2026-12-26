@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('nativeMedia',Object.freeze({
  photoActive:active=>ipcRenderer.invoke('photo:active',active),
  onPhotoClose:callback=>ipcRenderer.on('photo:close',callback),
  onPlayerOverlayAction:callback=>ipcRenderer.on('player:overlay-action',(_,value)=>callback(value)),
+ playerTrackKey:key=>ipcRenderer.invoke('player:track-key',key),
  playerLocal:()=>ipcRenderer.invoke('player:local'),
  onPlayerRemote:callback=>ipcRenderer.on('player:remote',()=>callback()),
  playerPlay:value=>ipcRenderer.invoke('player:play',value),

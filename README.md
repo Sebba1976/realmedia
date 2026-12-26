@@ -1,4 +1,8 @@
-# Real Media Launcher v0.16.9
+# Real Media Launcher v0.17.0
+
+## v0.17.0 — Stable subtitle selection on the player and remote
+
+The video player's Audio and subtitles button now opens a stable in-window list. It stays open while choosing, accepts mouse/keyboard/remote arrows and OK, closes after a successful choice, then resumes the usual five-second control fade. Track controls are preserved across playback updates. The phone's device-title menu adds **Subtitles**, listing the current local video's tracks and **Subtitles off**; selection returns to remote controls. Old lists cannot change a replacement video. Streaming apps retain their own subtitle controls. Existing subtitle defaults, pairing, profiles and media remain unchanged. BUILD-WINDOWS.cmd/RUN-DEVELOPMENT.cmd remain included unchanged.
 
 ## v0.16.9 — Restore native controls and include the Windows streaming host
 

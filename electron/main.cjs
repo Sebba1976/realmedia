@@ -12,6 +12,7 @@ const {createPreview,imageExtensions}=require('./media-preview.cjs');
 const {normalizeButton,buttonBounds,attachEdgeReveal}=require('./home-button.cjs');
 const {createLaunchSession}=require('./launch-session.cjs');
 const {createStreamingHost}=require('./streaming-host.cjs');
+const {createSubtitleControls}=require('./subtitle-controls.cjs');
 const {createRemoteServer}=require('./remote-server.cjs');
 const {createNativePlayer}=require('./native-player.cjs');
 const {createPlayerOverlay}=require('./player-overlay.cjs');
@@ -24,9 +25,13 @@ const networkKeepalive=require('./network-keepalive.cjs').createNetworkKeepalive
 let playerOverlay=null,photoViewerOpen=false;
 let nativePlayer=null,remotePlayback=false;
 
+// The paired remote receives only subtitle labels and a token tied to the currently loaded local video.
+
+const subtitleControls=createSubtitleControls({getState:()=>activeLaunch||remoteView?null:nativePlayer?.state(),select:track=>nativePlayer.command({action:'subtitle',value:track})});
+
 // Keep decoder work out of the launcher, and accept local media paths instead of arbitrary mpv commands.
 
-function playerController(){if(!nativePlayer){nativePlayer=createNativePlayer({BaseWindow,screen,diagnose:result=>{void require('node:fs/promises').writeFile(path.join(app.getPath('userData'),'playback-startup.json'),JSON.stringify({date:new Date().toISOString(),...result},null,2)).catch(error=>console.warn('Playback diagnostic:',error.message));},getWindow:()=>mainWindow,executable:app.isPackaged?path.join(process.resourcesPath,'mpv/mpv.exe'):path.join(__dirname,'../vendor/mpv/mpv.exe'),emit:state=>{mainWindow?.webContents.send('player:state',state);playerOverlay?.update(state);}});playerOverlay=createPlayerOverlay({BrowserWindow,screen,getWindow:()=>mainWindow,getVideoHost:()=>nativePlayer.getHost(),dispatch:value=>{mainWindow?.focus();nativePlayer.localInput();if(value.action!=='local')mainWindow?.webContents.send('player:overlay-action',value);return true;}});if(remotePlayback)nativePlayer.remoteInput();}return nativePlayer;}
+function playerController(){if(!nativePlayer){nativePlayer=createNativePlayer({BaseWindow,screen,diagnose:result=>{void require('node:fs/promises').writeFile(path.join(app.getPath('userData'),'playback-startup.json'),JSON.stringify({date:new Date().toISOString(),...result},null,2)).catch(error=>console.warn('Playback diagnostic:',error.message));},getWindow:()=>mainWindow,executable:app.isPackaged?path.join(process.resourcesPath,'mpv/mpv.exe'):path.join(__dirname,'../vendor/mpv/mpv.exe'),emit:state=>{mainWindow?.webContents.send('player:state',state);playerOverlay?.update(state);}});playerOverlay=createPlayerOverlay({BrowserWindow,screen,getWindow:()=>mainWindow,getVideoHost:()=>nativePlayer.getHost(),dispatch:value=>{if(value.action==='track-menu'){if(value.value){mainWindow?.focus();nativePlayer.localInput();}nativePlayer.trackMenu(value.value);return true;}mainWindow?.focus();nativePlayer.localInput();if(['audio','subtitle'].includes(value.action))return nativePlayer.command(value);if(value.action!=='local')mainWindow?.webContents.send('player:overlay-action',value);return true;}});if(remotePlayback)nativePlayer.remoteInput();}return nativePlayer;}
 // Update installation is manual and uses the same save-confirmation path as returning Home.
 
 let appUpdates;
@@ -79,7 +84,7 @@ async function systemMediaKey(action){
  if(status!=='INPUT_OK'){session.stop();systemMediaSession=null;throw Error('Windows media controls unavailable');}return true;
 }
 function remoteController(){
- if(!remoteControllerPromise)remoteControllerPromise=createRemoteServer({directory:path.join(app.getPath('userData'),'remote-control'),onScreen:()=>remoteScreen.frame(),onShortcuts:async()=>require('./remote-artwork.cjs').remoteArtwork(await mainWindow.webContents.executeJavaScript('remoteHomeSnapshot()'),(url,options)=>net.fetch(url,options)),onAction:async action=>{remotePlayback=true;nativePlayer?.remoteInput();mainWindow?.webContents.send('player:remote');
+ if(!remoteControllerPromise)remoteControllerPromise=createRemoteServer({directory:path.join(app.getPath('userData'),'remote-control'),onScreen:()=>remoteScreen.frame(),onSubtitles:()=>{nativePlayer?.remoteInput();return subtitleControls.snapshot();},onShortcuts:async()=>require('./remote-artwork.cjs').remoteArtwork(await mainWindow.webContents.executeJavaScript('remoteHomeSnapshot()'),(url,options)=>net.fetch(url,options)),onAction:async action=>{if(playerOverlay?.navigate(action.action))return true;if(action.action==='subtitle'){nativePlayer?.remoteInput();return subtitleControls.choose(action);}remotePlayback=true;nativePlayer?.remoteInput();mainWindow?.webContents.send('player:remote');
   if(action.action==='shortcut'){
    if((activeLaunch||remoteView)&&await returnHome(true)===false)return false;
    if(nativePlayer?.state().videoVisible)await nativePlayer.command({action:'back'});
@@ -574,6 +579,7 @@ app.whenReady().then(()=>{
 
  for(const [channel,method]of [['app:update-status','status'],['app:update-configure','configure'],['app:update-check','check'],['app:update-download','download'],['app:update-install','install']])ipcMain.handle(channel,(event,value)=>{if(event.sender!==mainWindow?.webContents)throw Error('Launcher only');return updateController()[method](value);});
  ipcMain.handle('app:tmdb-default',async()=>{try{const filename=app.isPackaged?path.join(process.resourcesPath,'defaults/tmdb.json'):path.join(__dirname,'../local-config/tmdb.json');return String(JSON.parse(await fs.readFile(filename,'utf8')).apiKey||'').trim();}catch{return '';}});
+ ipcMain.handle('player:track-key',(event,key)=>{if(event.sender!==mainWindow?.webContents)throw Error('Launcher only');return playerOverlay?.navigate(key)===true;});
  ipcMain.handle('player-overlay:action',(event,value)=>{if(!playerOverlay)throw Error('Overlay unavailable');return playerOverlay.action(event.sender,value);});
  ipcMain.on?.('player-overlay:cursor',(event,point)=>playerOverlay?.refreshCursor(event.sender,point));
  ipcMain.on?.('player-overlay:shape',(event,rectangles)=>playerOverlay?.shape(event.sender,rectangles));

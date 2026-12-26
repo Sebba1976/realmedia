@@ -12,6 +12,10 @@
 
 /* Mirror information is in the menu; the captured screen starts directly below a discreet toolbar. */
 
+/* Subtitle buttons fit every remote palette and keep the selected language visible without a native popup. */
+
+#subtitleChoices{display:grid;gap:8px;margin:14px 0}#subtitleChoices button{text-align:left;width:100%;overflow-wrap:anywhere}#subtitleChoices button[aria-pressed="true"]{outline:3px solid var(--remote-focus,#9bb9ff);outline-offset:-3px}#subtitlesStatus{font-size:.9rem;color:var(--remote-muted,#a6b7d3)}
+
 body.mirroring{padding-left:8px;padding-right:8px}body.mirroring main{max-width:none}.mirror-toolbar{margin-bottom:6px}.mirror-toolbar button{min-height:38px;padding:6px 10px;font-size:.8rem}.mirror-toolbar button:first-child,.mirror-toolbar button:nth-child(2){flex:0 0 44px}#mirrorStatus{font-size:.8rem;margin:4px 0;color:#efb5b5}#mirrorSurface{width:100%;aspect-ratio:16/9;max-height:calc(100dvh - 130px);background:black;touch-action:none;user-select:none;overflow:hidden}#mirrorImage{width:100%;height:100%;object-fit:contain;pointer-events:none;transform-origin:0 0;will-change:transform}
 
 /* Apply the host theme only while its Home tiles are shown. */

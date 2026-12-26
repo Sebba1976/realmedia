@@ -1,5 +1,9 @@
 # Remote control, names and connection recovery
 
+## Subtitles in 0.17.0
+
+Tap the device title, then **Subtitles** to choose a language/track or **Subtitles off** for the current video in the launcher's native player. Successful selection returns to remote controls and keeps the TV controls hidden. **Refresh subtitles** updates the list after a file change; stale choices are rejected. When no local video is playing, a short explanation is shown. External streaming apps keep their own subtitle controls. Existing PIN/pairing and the saved start-with-subtitles-off preference are unchanged. With the on-screen Audio and subtitles list already open, remote arrows/OK select a track and Back closes the list; normal playback keys resume once it closes.
+
 Version 0.16.8 keeps working controls compact and makes connection tools available before pairing and when the previous host is unreachable. The immutable launcher ID remains internal for identity checks; users can find the PC by a readable name. The [Android APK guide](ANDROID-REMOTE.md) covers native installation and offline launcher discovery.
 
 ## Mousepad, display modes and TV navigation

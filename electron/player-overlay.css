@@ -9,3 +9,7 @@ button svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2;s
 /* Hide the cursor only over this video while its controls are concealed. */
 
 body.cursor-hidden,body.cursor-hidden *{cursor:none!important}
+
+/* Track choices remain inside the overlay and scroll without opening an operating-system popup. */
+
+#tracks{width:min(420px,calc(100vw - 40px));max-height:calc(100vh - 160px);overflow:auto;gap:8px}#tracks h2{font-size:15px;margin:8px 0 0}.track-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}#tracks button{display:block;width:100%;height:auto;min-height:42px;border-radius:8px;font-size:16px;text-align:left;padding:10px 12px;overflow-wrap:anywhere}#tracks button[aria-pressed="true"]{background:#354c76;outline:1px solid white}.track-heading #closeTracks{width:40px;min-height:36px;text-align:center;padding:4px}body.controls-hidden #tracks{display:none}

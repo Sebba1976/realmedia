@@ -23,6 +23,18 @@ async function fixture(handler){
 }
 const working=f=>{assert.equal(f.run('isConnected'),true);assert.equal(f.get('connectionPanel').hidden,true);};
 
+test('remote subtitle menu selects the current file track or Off and returns to controls',async()=>{
+ const media='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',model={available:true,media,name:'Fixture',selected:1,tracks:[{id:1,label:'English'},{id:2,label:'French'}]};
+ const f=await fixture((url,options)=>url==='/api/subtitles'?reply(model):url==='/api/control'?reply({ok:true}):reply(info));working(f);
+ await f.run('showSubtitles()');assert.equal(f.run('selectedView'),'subtitles');assert.equal(f.get('controls').hidden,true);assert.equal(f.get('subtitleChoices').children.length,3);
+ await f.get('subtitleChoices').children[2].onclick();assert.equal(f.run('selectedView'),'controls');assert.equal(f.get('subtitlesSection').hidden,true);const sent=JSON.parse(f.requests.filter(item=>item.url==='/api/control').at(-1).options.body);assert.equal(sent.track,2);assert.equal(sent.media,media);assert.equal(sent.action,'subtitle');
+ await f.run('showSubtitles()');await f.get('subtitleChoices').children[0].onclick();assert.equal(JSON.parse(f.requests.filter(item=>item.url==='/api/control').at(-1).options.body).track,'no');
+});
+test('a late subtitle response cannot reopen a dismissed view or overwrite pairing',async()=>{
+ const pending=deferred(),f=await fixture(url=>url==='/api/subtitles'?pending.promise:reply(info));const opening=f.run('showSubtitles()');f.run('showControls()');pending.resolve(reply({available:true,media:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',tracks:[{id:1,label:'English'}]}));await opening;
+ assert.equal(f.run('selectedView'),'controls');assert.equal(f.get('subtitlesSection').hidden,true);assert.equal(f.get('subtitleChoices').children.length,0);assert.equal(f.storage.get('realMediaRemoteToken'),'paired-token');
+});
+
 test('remote display modes persist independently from pairing and reject unknown palettes',async()=>{
  const f=await fixture();assert.equal(f.run('document.documentElement.dataset.display'),'dark');
  for(const mode of ['light','eink-color','eink-mono','dark']){f.get('remoteDisplay').value=mode;f.run("$('remoteDisplay').onchange()");assert.equal(f.run('document.documentElement.dataset.display'),mode);assert.equal(JSON.parse(f.storage.get('realMediaRemoteDisplay')),mode);working(f);}
