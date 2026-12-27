@@ -10,6 +10,6 @@ button svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2;s
 
 body.cursor-hidden,body.cursor-hidden *{cursor:none!important}
 
-/* Track choices remain inside the overlay and scroll without opening an operating-system popup. */
+/* Keep the former panel size, colours and select styling; avoid a focus-stealing operating-system popup. */
 
-#tracks{width:min(420px,calc(100vw - 40px));max-height:calc(100vh - 160px);overflow:auto;gap:8px}#tracks h2{font-size:15px;margin:8px 0 0}.track-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}#tracks button{display:block;width:100%;height:auto;min-height:42px;border-radius:8px;font-size:16px;text-align:left;padding:10px 12px;overflow-wrap:anywhere}#tracks button[aria-pressed="true"]{background:#354c76;outline:1px solid white}.track-heading #closeTracks{width:40px;min-height:36px;text-align:center;padding:4px}body.controls-hidden #tracks{display:none}
+.track-picker{position:relative;display:inline-block;margin-left:12px}.track-picker select{margin-left:0}.track-options{position:absolute;bottom:100%;right:0;z-index:2;min-width:100%;max-height:260px;overflow:auto;background:Field;color:FieldText;border:1px solid ButtonBorder}.track-options button{all:unset;box-sizing:border-box;display:block;min-width:100%;padding:4px 8px;white-space:nowrap;font:inherit;cursor:default}.track-options button:hover,.track-options button[aria-selected="true"]{background:Highlight;color:HighlightText}body.controls-hidden #tracks{display:none}

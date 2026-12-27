@@ -7,7 +7,11 @@ const net=require('node:net'),path=require('node:path'),fs=require('node:fs/prom
 const {createPlayerControls}=require('./player-controls.cjs');
 const {createStartupRecovery}=require('./player-startup.cjs');
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-function playerOptions(input={}){return {buffer:Math.max(0,Math.min(300,Number(input.buffer)||0)),channels:['auto-safe','stereo','5.1,stereo','7.1,5.1,stereo'].includes(input.channels)?input.channels:'auto-safe',passthrough:input.passthrough===true,subtitlesOff:input.subtitlesOff===true};}
+function playerOptions(input={}){return {buffer:Math.max(0,Math.min(300,Number(input.buffer)||0)),channels:['auto-safe','stereo','5.1,stereo','7.1,5.1,stereo'].includes(input.channels)?input.channels:'auto-safe',passthrough:input.passthrough===true,subtitlesOff:input.subtitlesOff===true,subtitleAppearance:input.subtitleAppearance===true,subtitleColor:/^#[0-9a-f]{6}$/i.test(input.subtitleColor||'')?input.subtitleColor.toLowerCase():'#ffffff',subtitleSize:Number.isFinite(Number(input.subtitleSize))?Math.max(50,Math.min(200,Number(input.subtitleSize))):100};}
+
+// Override only the requested colour and relative text size; retain file fonts, borders and placement.
+
+function subtitleProperties(options){const color=options.subtitleAppearance?options.subtitleColor:'#ffffff',hex=color.slice(1);return {'sub-color':color,'sub-scale':options.subtitleAppearance?options.subtitleSize/100:1,'sub-ass-style-overrides':options.subtitleAppearance?['PrimaryColour=&H00'+hex.slice(4,6)+hex.slice(2,4)+hex.slice(0,2)]:[]};}
 function createNativePlayer({BaseWindow,getWindow,executable,emit,logFile,screen,diagnose}){
  let host,child,stackHelper,socket,starting,boundWindow,requestId=0,buffer='',closed=false,current=null,videoVisible=false,options=playerOptions({buffer:15});
  const pending=new Map(),state={playing:false,paused:false,time:0,duration:0,volume:80,muted:false};
@@ -59,7 +63,7 @@ function createNativePlayer({BaseWindow,getWindow,executable,emit,logFile,screen
   })().catch(error=>{stackHelper?.kill();child?.kill();host?.destroy();socket=null;throw error;}).finally(()=>{starting=null;});
   return starting;
  }
- async function configure(value){options=playerOptions(value);if(socket&&!socket.destroyed){for(const [name,val] of Object.entries({'cache-secs':options.buffer,'demuxer-readahead-secs':options.buffer,'cache-pause-wait':Math.min(options.buffer,1),'audio-channels':options.channels,'audio-spdif':options.passthrough?'ac3,eac3,dts,dts-hd,truehd':''}))await send(['set_property',name,val]);}return options;}
+ async function configure(value){options=playerOptions(value);if(socket&&!socket.destroyed){for(const [name,val] of Object.entries({'cache-secs':options.buffer,'demuxer-readahead-secs':options.buffer,'cache-pause-wait':Math.min(options.buffer,1),'audio-channels':options.channels,'audio-spdif':options.passthrough?'ac3,eac3,dts,dts-hd,truehd':'',...subtitleProperties(options)}))await send(['set_property',name,val]);}return options;}
  // Reapply the saved subtitle default for each file, while allowing manual selection during playback.
 
  // Load completion precedes explicit unpause; read-ahead depth is not a startup buffering requirement.
@@ -78,4 +82,4 @@ function createNativePlayer({BaseWindow,getWindow,executable,emit,logFile,screen
  function stop(){startup.cancel();failLoad(Error('Player stopped'));closed=true;controls.dispose();clearTimeout(updateTimer);clearTimeout(layoutTimer);clearInterval(pointerTimer);stackHelper?.stdout?.removeAllListeners('data');stackHelper?.removeAllListeners('exit');child?.removeAllListeners('exit');socket?.removeAllListeners('data');for(const item of pending.values()){clearTimeout(item.timer);item.reject(Error('Player closed'));}pending.clear();stackHelper?.kill();socket?.destroy();child?.kill();if(host&&!host.isDestroyed())host.destroy();}
  return {play,command,configure,stop,hide,trackMenu:open=>controls.menu(open),getHost:()=>host,remoteInput:()=>controls.remote(),localInput:()=>controls.local(),state:()=>({...state,current,videoVisible})};
 }
-module.exports={createNativePlayer,playerOptions};
+module.exports={createNativePlayer,playerOptions,subtitleProperties};

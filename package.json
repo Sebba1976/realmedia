@@ -1,7 +1,7 @@
 {
   "name": "real-media-launcher",
   "productName": "Real Media Launcher",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "private": true,
   "description": "Full-screen media hub and Windows launcher",
   "main": "electron/main.cjs",

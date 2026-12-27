@@ -1,4 +1,8 @@
-# Real Media Launcher v0.17.0
+# Real Media Launcher v0.17.1
+
+## v0.17.1 — Retain the compact subtitle menu and adjust subtitle appearance
+
+The player restores its previous compact Audio/Subtitles fields and panel styling, while keeping choices inside the window so they remain available without a focus glitch. Successful selection still closes the menu and resumes normal fading. **Appearance & colours → Subtitles** adds optional custom colour and size (50–200%; 100% is normal). Save applies the settings to text subtitles in the launcher's native player; Cancel leaves them unchanged. Untick the option to restore file styling. Bitmap subtitles and file-authored colour tags may retain their own colours; external streaming apps retain their own settings. Existing preferences and data are preserved. BUILD-WINDOWS.cmd and RUN-DEVELOPMENT.cmd remain included unchanged.
 
 ## v0.17.0 — Stable subtitle selection on the player and remote
 
