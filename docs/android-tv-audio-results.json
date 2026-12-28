@@ -1634,7 +1634,8 @@
     "initialColdBootMs": 66208,
     "finalColdBootMs": 33718,
     "finalProbePassed": true,
-    "normalShutdownPassed": true
+    "normalShutdownPassed": true,
+    "remainingLabEmulatorProcesses": 0
   },
   "sourceHashBasis": "UTF-8 source text with CRLF normalized to LF",
   "sourceSha256NormalizedLf": {
@@ -1643,5 +1644,69 @@
     "labs/android-tv-audio/browser-probe.cjs": "69e8eed6b131fbe6784fe9c26699e3c557ff53d0497b81cfd322a9cc33ad3266",
     "labs/android-tv-audio/runtime.cjs": "ddbc66e2e51ae0d7a0cd3f293d9c5cd510ffca4b190add2c70cd6681313d670d",
     "labs/android-tv-audio/packages.json": "0b19ca4f4b180820bde68b6ae66de4515ea0853c078b53fef7561bfe3592449c"
+  },
+  "publication": {
+    "version": "0.17.2",
+    "commit": "1c8d0017cab01601d863b46bd8f82e4c57a41951",
+    "url": "https://github.com/Sebba1976/realmedia/releases/tag/v0.17.2",
+    "latest": true,
+    "anonymousDownloads": true,
+    "verifiedAt": "2026-12-28T12:23:55.687Z",
+    "assets": [
+      {
+        "name": "Real-Media-Launcher-Setup-0.17.2.exe",
+        "size": 161610825,
+        "sha256": "a48e1f4316ddabbb65eac4b5b6e81f274dffb1185f363f083724eee367205728",
+        "sha512": "VlN/3IFIhDTRCE1ZZF9dS5ENtduRZT58p3zkADR0w/HQsj9M/xQlRiPp8GapMs5bBF8BBcWNUMCJSz0EIXk6QA=="
+      },
+      {
+        "name": "latest.yml",
+        "size": 370,
+        "sha256": "e8edec9575374edbc55b96da1d0e5dbe6c317bb56a5eaaef1ba05ba99f6abd99",
+        "sha512": "fVPAn5iIM+JH66ZhiH0/N5nylJrTL9H+7EtbBaxnoFlDaTjDcr9mD7t/nL3fjw5jbrdkovsROJTf8vm+cCJzJg=="
+      },
+      {
+        "name": "Real-Media-Launcher-Setup-0.17.2.exe.blockmap",
+        "size": 169595,
+        "sha256": "1b3ad7f7981f56a7f2ae1a870bdddab168761fbf5e5b7c93ba0bb2e89e458a5f",
+        "sha512": "PsgvYglJIZRtyuXO94H7FcgXB5oeIOhcnBhhEOAUdkr1SUd+dG92MhJppykBWp90/sM6744YWpZayCSFA86XBw=="
+      },
+      {
+        "name": "Real-Media-Remote-0.17.2.apk",
+        "size": 21045,
+        "sha256": "7950b42d106e2f2b5a7a8bef4dea7a3c9edf7c47e374a72d191b1f44bb9eb73f",
+        "sha512": "x3tfLgb9JL/bJ55M7NTa7UhujdQFFLbebW/wQwSOiFuixuxFWW45lBVU+stP8DVAbM7JdgsV9lKGLXluvOoTjQ=="
+      },
+      {
+        "name": "Real-Media-Remote-0.17.2.apk.sha256",
+        "size": 95,
+        "sha256": "5cdcee5e799636543bb7d42a7a0fc611c9a1b4e3b34888a340657e733ecf055f",
+        "sha512": "SDa8OcYhfZeNdPQGm55ZopgaifJvEYf9WIE9pnGaEJk++c4pB8bxuxckqoYS8asUj4H/QXqKjnkxWOdnUOmnqw=="
+      },
+      {
+        "name": "Real-Media-Remote-0.17.2.apk.build.json",
+        "size": 311,
+        "sha256": "eec0e85ea44f15ed06b0f8212a5d0fab5c912ae2cc12a490dc22ff379ec26fde",
+        "sha512": "/nblbeJLi4GkD8+n40QSGf/K1PY3gGDyx5hyKLltpHRTI4azwx3cGOM9Xe9oBaAQtdwHdIFNGfFdgu2X8o4dJw=="
+      },
+      {
+        "name": "Real-Media-Remote-0.17.2-unsigned.ipa",
+        "size": 116195,
+        "sha256": "20243d3488126be2f492f7d426c2a4935a2b2c857f931768f386313c921fda08",
+        "sha512": "hM9lS2Lo6HneHcDQwyeOlUVVqFCG6g0Lq4wNJYpNqJGIIQoSenpUYNAI5ui2Hvm+6WUEv07boXR3zVUweYVIjw=="
+      },
+      {
+        "name": "Real-Media-Remote-0.17.2-unsigned.ipa.sha256",
+        "size": 104,
+        "sha256": "cf731f943cca0a0b5a5d500894a535eef40288c996b6eae825b669164be09072",
+        "sha512": "oC3Oui0YmWCKGE1r4MoN6/lmlXKbRnPpFb4f3HKj9V7twScOr32YzUvNLLSFOMr84pV8bFG7c81Nlexr6loC5w=="
+      },
+      {
+        "name": "Real-Media-Remote-0.17.2-unsigned.ipa.build.json",
+        "size": 389,
+        "sha256": "6c23fc076ccb0ea371cb6a36f2d8ce362cfd342b39cf4a37aada42601413b79e",
+        "sha512": "BCf3EM6x6GvQXE5xa46+u9zD1HSQkBtGwk0OoOz585OjQ4CPN0P0aK1ysBF7ihCARLDN2P3kYS9qW62KbSs2YA=="
+      }
+    ]
   }
 }
