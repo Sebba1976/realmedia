@@ -1,0 +1,1647 @@
+{
+  "baselineVersion": "0.17.1",
+  "baselineCommit": "3a5ad61f9ce6aa370f87c373c7e9a4021df796d4",
+  "testedAt": "2026-12-28T12:13:36.228Z",
+  "status": "Full launcher integration withheld: measured guest mixer is stereo",
+  "host": {
+    "os": "Windows 11 Pro 10.0.26300 x64",
+    "cpu": "Intel Core i5-8500",
+    "whpx": "Installed and usable; acceleration active in emulator log",
+    "formatQueries": {
+      "basis": "read-only endpoint format queries; acceptance is not delivery",
+      "endpoints": [
+        {
+          "index": 0,
+          "isDefault": false,
+          "mix": {
+            "tag": 65534,
+            "channels": 2,
+            "sampleRate": 48000,
+            "bits": 32,
+            "channelMask": 3
+          },
+          "pcmFormatAcceptance": [
+            {
+              "channels": 2,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 6,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 8,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "isDefault": true,
+          "mix": {
+            "tag": 65534,
+            "channels": 2,
+            "sampleRate": 48000,
+            "bits": 32,
+            "channelMask": 3
+          },
+          "pcmFormatAcceptance": [
+            {
+              "channels": 2,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 6,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 8,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "isDefault": false,
+          "mix": {
+            "tag": 65534,
+            "channels": 2,
+            "sampleRate": 48000,
+            "bits": 32,
+            "channelMask": 3
+          },
+          "pcmFormatAcceptance": [
+            {
+              "channels": 2,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 6,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 8,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "isDefault": false,
+          "mix": {
+            "tag": 65534,
+            "channels": 2,
+            "sampleRate": 48000,
+            "bits": 32,
+            "channelMask": 3
+          },
+          "pcmFormatAcceptance": [
+            {
+              "channels": 2,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 6,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 8,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 4,
+          "isDefault": false,
+          "mix": {
+            "tag": 65534,
+            "channels": 2,
+            "sampleRate": 48000,
+            "bits": 32,
+            "channelMask": 3
+          },
+          "pcmFormatAcceptance": [
+            {
+              "channels": 2,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 6,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 8,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "isDefault": false,
+          "mix": {
+            "tag": 65534,
+            "channels": 2,
+            "sampleRate": 48000,
+            "bits": 32,
+            "channelMask": 3
+          },
+          "pcmFormatAcceptance": [
+            {
+              "channels": 2,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 6,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 8,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 6,
+          "isDefault": false,
+          "mix": {
+            "tag": 65534,
+            "channels": 2,
+            "sampleRate": 48000,
+            "bits": 32,
+            "channelMask": 3
+          },
+          "pcmFormatAcceptance": [
+            {
+              "channels": 2,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x00000000",
+                  "exact": true,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 6,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            },
+            {
+              "channels": 8,
+              "sampleRate": 48000,
+              "bits": 16,
+              "modes": [
+                {
+                  "mode": "shared",
+                  "hresult": "0x00000001",
+                  "exact": false,
+                  "closest": {
+                    "tag": 65534,
+                    "channels": 2,
+                    "sampleRate": 48000,
+                    "bits": 32,
+                    "channelMask": 3
+                  }
+                },
+                {
+                  "mode": "exclusive",
+                  "hresult": "0x88890008",
+                  "exact": false,
+                  "closest": null
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "capture": null
+    }
+  },
+  "browser": [
+    {
+      "engine": "Electron",
+      "version": "37.10.3",
+      "chromium": "138.0.7204.251",
+      "profile": {
+        "name": "tv-720p-layout",
+        "width": 1280,
+        "height": 720,
+        "userAgentOverride": false,
+        "capabilityOverrides": false
+      },
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.7204.251 Electron/37.10.3 Safari/537.36",
+      "secureContext": true,
+      "basis": "reported browser capability only; service and delivered audio untested",
+      "formats": [
+        {
+          "codec": "mp4a.40.2",
+          "channels": 2,
+          "canPlayType": "probably",
+          "mediaSource": true,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "ac-3",
+          "channels": 6,
+          "canPlayType": "",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": false,
+            "smooth": false,
+            "supported": false,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "ec-3",
+          "channels": 6,
+          "canPlayType": "",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": false,
+            "smooth": false,
+            "supported": false,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "flac",
+          "channels": 6,
+          "canPlayType": "probably",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "flac",
+          "channels": 8,
+          "canPlayType": "probably",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        }
+      ],
+      "keySystems": [
+        {
+          "keySystem": "org.w3.clearkey",
+          "accepted": true,
+          "configuration": {
+            "audioCapabilities": [],
+            "distinctiveIdentifier": "not-allowed",
+            "initDataTypes": [
+              "cenc"
+            ],
+            "label": "",
+            "persistentState": "not-allowed",
+            "sessionTypes": [
+              "temporary"
+            ],
+            "videoCapabilities": [
+              {
+                "contentType": "video/mp4; codecs=\"avc1.42E01E\"",
+                "encryptionScheme": null,
+                "robustness": ""
+              }
+            ]
+          }
+        },
+        {
+          "keySystem": "com.widevine.alpha",
+          "accepted": false,
+          "error": "NotSupportedError: Unsupported keySystem or supportedConfigurations."
+        },
+        {
+          "keySystem": "com.microsoft.playready.recommendation",
+          "accepted": false,
+          "error": "NotSupportedError: Unsupported keySystem or supportedConfigurations."
+        }
+      ],
+      "webAudio": {
+        "configuredChannels": 2,
+        "maxChannels": 2,
+        "basis": "Web Audio destination limits, not speaker measurement"
+      }
+    },
+    {
+      "engine": "Electron",
+      "version": "37.10.3",
+      "chromium": "138.0.7204.251",
+      "profile": {
+        "name": "tv-1080p-layout",
+        "width": 1920,
+        "height": 1080,
+        "userAgentOverride": false,
+        "capabilityOverrides": false
+      },
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.7204.251 Electron/37.10.3 Safari/537.36",
+      "secureContext": true,
+      "basis": "reported browser capability only; service and delivered audio untested",
+      "formats": [
+        {
+          "codec": "mp4a.40.2",
+          "channels": 2,
+          "canPlayType": "probably",
+          "mediaSource": true,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "ac-3",
+          "channels": 6,
+          "canPlayType": "",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": false,
+            "smooth": false,
+            "supported": false,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "ec-3",
+          "channels": 6,
+          "canPlayType": "",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": false,
+            "smooth": false,
+            "supported": false,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "flac",
+          "channels": 6,
+          "canPlayType": "probably",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "flac",
+          "channels": 8,
+          "canPlayType": "probably",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        }
+      ],
+      "keySystems": [
+        {
+          "keySystem": "org.w3.clearkey",
+          "accepted": true,
+          "configuration": {
+            "audioCapabilities": [],
+            "distinctiveIdentifier": "not-allowed",
+            "initDataTypes": [
+              "cenc"
+            ],
+            "label": "",
+            "persistentState": "not-allowed",
+            "sessionTypes": [
+              "temporary"
+            ],
+            "videoCapabilities": [
+              {
+                "contentType": "video/mp4; codecs=\"avc1.42E01E\"",
+                "encryptionScheme": null,
+                "robustness": ""
+              }
+            ]
+          }
+        },
+        {
+          "keySystem": "com.widevine.alpha",
+          "accepted": false,
+          "error": "NotSupportedError: Unsupported keySystem or supportedConfigurations."
+        },
+        {
+          "keySystem": "com.microsoft.playready.recommendation",
+          "accepted": false,
+          "error": "NotSupportedError: Unsupported keySystem or supportedConfigurations."
+        }
+      ],
+      "webAudio": {
+        "configuredChannels": 2,
+        "maxChannels": 2,
+        "basis": "Web Audio destination limits, not speaker measurement"
+      }
+    },
+    {
+      "engine": "Installed Evergreen WebView2",
+      "profile": {
+        "name": "actual-host-default",
+        "capabilityOverrides": false
+      },
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+      "secureContext": true,
+      "basis": "reported browser capability only; service and delivered audio untested",
+      "formats": [
+        {
+          "codec": "mp4a.40.2",
+          "channels": 2,
+          "canPlayType": "probably",
+          "mediaSource": true,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "ac-3",
+          "channels": 6,
+          "canPlayType": "probably",
+          "mediaSource": true,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "ec-3",
+          "channels": 6,
+          "canPlayType": "probably",
+          "mediaSource": true,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "flac",
+          "channels": 6,
+          "canPlayType": "probably",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        },
+        {
+          "codec": "flac",
+          "channels": 8,
+          "canPlayType": "probably",
+          "mediaSource": false,
+          "mediaCapabilities": {
+            "powerEfficient": true,
+            "smooth": true,
+            "supported": true,
+            "keySystemAccess": null
+          }
+        }
+      ],
+      "keySystems": [
+        {
+          "keySystem": "org.w3.clearkey",
+          "accepted": true,
+          "configuration": {
+            "audioCapabilities": [],
+            "distinctiveIdentifier": "not-allowed",
+            "initDataTypes": [
+              "cenc"
+            ],
+            "label": "",
+            "persistentState": "not-allowed",
+            "sessionTypes": [
+              "temporary"
+            ],
+            "videoCapabilities": [
+              {
+                "contentType": "video/mp4; codecs=\"avc1.42E01E\"",
+                "encryptionScheme": null,
+                "robustness": ""
+              }
+            ]
+          }
+        },
+        {
+          "keySystem": "com.widevine.alpha",
+          "accepted": true,
+          "configuration": {
+            "audioCapabilities": [],
+            "distinctiveIdentifier": "not-allowed",
+            "initDataTypes": [
+              "cenc"
+            ],
+            "label": "",
+            "persistentState": "not-allowed",
+            "sessionTypes": [
+              "temporary"
+            ],
+            "videoCapabilities": [
+              {
+                "contentType": "video/mp4; codecs=\"avc1.42E01E\"",
+                "encryptionScheme": null,
+                "robustness": ""
+              }
+            ]
+          }
+        },
+        {
+          "keySystem": "com.microsoft.playready.recommendation",
+          "accepted": true,
+          "configuration": {
+            "audioCapabilities": [],
+            "distinctiveIdentifier": "not-allowed",
+            "initDataTypes": [
+              "cenc"
+            ],
+            "label": "",
+            "persistentState": "not-allowed",
+            "sessionTypes": [
+              "temporary"
+            ],
+            "videoCapabilities": [
+              {
+                "contentType": "video/mp4; codecs=\"avc1.42E01E\"",
+                "encryptionScheme": null,
+                "robustness": ""
+              }
+            ]
+          }
+        }
+      ],
+      "webAudio": {
+        "configuredChannels": 2,
+        "maxChannels": 2,
+        "basis": "Web Audio destination limits, not speaker measurement"
+      }
+    }
+  ],
+  "guest": {
+    "basis": "Capabilities and own diagnostic PCM only; no service or physical HDMI measurement",
+    "model": "sdk_google_atv64_x86_64",
+    "api": 36,
+    "abis": [
+      "x86_64",
+      "arm64-v8a"
+    ],
+    "leanback": true,
+    "devices": [
+      {
+        "type": 2,
+        "channelCounts": [],
+        "channelMasks": [],
+        "encodings": [],
+        "sampleRates": []
+      },
+      {
+        "type": 18,
+        "channelCounts": [],
+        "channelMasks": [],
+        "encodings": [],
+        "sampleRates": []
+      }
+    ],
+    "formats": [
+      {
+        "encoding": 2,
+        "requestedChannels": 2,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false,
+        "minimumBufferBytes": 17440,
+        "initialized": true,
+        "configuredTrackChannels": 2,
+        "routedDevice": {
+          "type": 2,
+          "channelCounts": [],
+          "channelMasks": [],
+          "encodings": [],
+          "sampleRates": []
+        }
+      },
+      {
+        "encoding": 2,
+        "requestedChannels": 6,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false,
+        "minimumBufferBytes": 52320,
+        "initialized": true,
+        "configuredTrackChannels": 6,
+        "routedDevice": {
+          "type": 2,
+          "channelCounts": [],
+          "channelMasks": [],
+          "encodings": [],
+          "sampleRates": []
+        }
+      },
+      {
+        "encoding": 2,
+        "requestedChannels": 8,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false,
+        "minimumBufferBytes": 69760,
+        "initialized": true,
+        "configuredTrackChannels": 8,
+        "routedDevice": {
+          "type": 2,
+          "channelCounts": [],
+          "channelMasks": [],
+          "encodings": [],
+          "sampleRates": []
+        }
+      },
+      {
+        "encoding": 5,
+        "requestedChannels": 2,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false
+      },
+      {
+        "encoding": 5,
+        "requestedChannels": 6,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false
+      },
+      {
+        "encoding": 5,
+        "requestedChannels": 8,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false
+      },
+      {
+        "encoding": 6,
+        "requestedChannels": 2,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false
+      },
+      {
+        "encoding": 6,
+        "requestedChannels": 6,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false
+      },
+      {
+        "encoding": 6,
+        "requestedChannels": 8,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false
+      }
+    ],
+    "encodedDecoders": [],
+    "widevine": {
+      "schemeSupported": true,
+      "securityLevel": "L3",
+      "maxHdcpLevel": 1
+    }
+  },
+  "distribution": {
+    "playStorePresent": true,
+    "googleServicesPresent": true,
+    "officialServiceAppsTested": false,
+    "storeLaunch": "Official Netflix listing intent opens Google Play sign-in screen; no account entered",
+    "publicListingsVerified": [
+      "https://play.google.com/store/apps/details?id=com.netflix.ninja",
+      "https://play.google.com/store/apps/details?id=com.amazon.amazonvideo.livingroom",
+      "https://play.google.com/store/apps/details?id=com.apple.atve.androidtv.appletv",
+      "https://play.google.com/store/apps/details?id=com.disney.disneyplus"
+    ],
+    "guestEligibility": "untested; authenticated store required",
+    "servicePlayback": "not tested",
+    "physicalHdmi": "not tested on this machine; existing user receiver results are not contradicted"
+  },
+  "tests": [
+    {
+      "source": {
+        "channels": 6,
+        "encoding": "own PCM16 channel-isolated diagnostic",
+        "sampleRate": 48000
+      },
+      "guestAudioTrack": {
+        "encoding": 2,
+        "requestedChannels": 6,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false,
+        "minimumBufferBytes": 52320,
+        "initialized": true,
+        "configuredTrackChannels": 6,
+        "routedDevice": {
+          "type": 2,
+          "channelCounts": [],
+          "channelMasks": [],
+          "encodings": [],
+          "sampleRates": []
+        },
+        "sourceChannels": 6,
+        "sourceEncoding": "own PCM16 channel-isolated diagnostic; low amplitude",
+        "writtenFrames": 182400,
+        "deliveryVerified": false
+      },
+      "observedGuestMixer": {
+        "sampleRate": 48000,
+        "channels": 2,
+        "format": "PCM16",
+        "inputMask": "0x3f",
+        "outputMask": "0x3",
+        "basis": "AudioFlinger dump taken during signal playback"
+      },
+      "hostEngineLoopback": {
+        "basis": "shared WASAPI engine loopback; all active shared streams; physical/encoded output unmeasured",
+        "format": {
+          "tag": 65534,
+          "channels": 2,
+          "sampleRate": 48000,
+          "bits": 32,
+          "channelMask": 3
+        },
+        "frames": 720000,
+        "rms": [
+          0.000016908337315260828,
+          0.000016897415518783465
+        ],
+        "peaks": [
+          0.00009802965359995142,
+          0.00009714900079416111
+        ],
+        "windows": [
+          {
+            "elapsedMs": 503,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 1005,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 1508,
+            "rms": [
+              0.000003537472780377532,
+              0.0000035867435846718267
+            ]
+          },
+          {
+            "elapsedMs": 2010,
+            "rms": [
+              0.00005013133437259281,
+              0.000003487898314777152
+            ]
+          },
+          {
+            "elapsedMs": 2507,
+            "rms": [
+              0.000039188403274550985,
+              0.00004249760036301545
+            ]
+          },
+          {
+            "elapsedMs": 3009,
+            "rms": [
+              0.000021639966229849302,
+              0.00005211988459911202
+            ]
+          },
+          {
+            "elapsedMs": 3512,
+            "rms": [
+              0.000036769083993196885,
+              0.0000367663528443666
+            ]
+          },
+          {
+            "elapsedMs": 4003,
+            "rms": [
+              0.000028203783380995775,
+              0.000028200829794767517
+            ]
+          },
+          {
+            "elapsedMs": 4504,
+            "rms": [
+              0.00003753154256265224,
+              0.0000083397480829096
+            ]
+          },
+          {
+            "elapsedMs": 5008,
+            "rms": [
+              0.00002041609278894828,
+              0.0000325702930493132
+            ]
+          },
+          {
+            "elapsedMs": 5514,
+            "rms": [
+              0.0000024890987943273885,
+              0.000026710400705611504
+            ]
+          },
+          {
+            "elapsedMs": 6012,
+            "rms": [
+              0.0000024960454507157384,
+              0.000002524855896353276
+            ]
+          },
+          {
+            "elapsedMs": 6511,
+            "rms": [
+              0.0000025060061021287098,
+              0.0000025408323273846863
+            ]
+          },
+          {
+            "elapsedMs": 7000,
+            "rms": [
+              0.0000024965207096737527,
+              0.0000025506205287543567
+            ]
+          },
+          {
+            "elapsedMs": 7515,
+            "rms": [
+              0.0000024550001666124944,
+              0.0000025070738711916775
+            ]
+          },
+          {
+            "elapsedMs": 8015,
+            "rms": [
+              0.0000025276554316391,
+              0.0000024730231500762666
+            ]
+          },
+          {
+            "elapsedMs": 8501,
+            "rms": [
+              0.0000017458992557534992,
+              0.0000017611170662590399
+            ]
+          },
+          {
+            "elapsedMs": 9015,
+            "rms": [
+              0.0000017376800175312444,
+              0.0000017020636641211423
+            ]
+          },
+          {
+            "elapsedMs": 9514,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 10000,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 10502,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 11009,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 11510,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 12010,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 12512,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 13001,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 13513,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 14005,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 14507,
+            "rms": [
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "discreteSurroundEstablished": false,
+      "physicalDelivery": "not measured"
+    },
+    {
+      "source": {
+        "channels": 8,
+        "encoding": "own PCM16 channel-isolated diagnostic",
+        "sampleRate": 48000
+      },
+      "guestAudioTrack": {
+        "encoding": 2,
+        "requestedChannels": 8,
+        "sampleRate": 48000,
+        "directPlaybackSupported": false,
+        "minimumBufferBytes": 69760,
+        "initialized": true,
+        "configuredTrackChannels": 8,
+        "routedDevice": {
+          "type": 2,
+          "channelCounts": [],
+          "channelMasks": [],
+          "encodings": [],
+          "sampleRates": []
+        },
+        "sourceChannels": 8,
+        "sourceEncoding": "own PCM16 channel-isolated diagnostic; low amplitude",
+        "writtenFrames": 240000,
+        "deliveryVerified": false
+      },
+      "observedGuestMixer": {
+        "sampleRate": 48000,
+        "channels": 2,
+        "format": "PCM16",
+        "inputMask": "0x63f",
+        "outputMask": "0x3",
+        "basis": "AudioFlinger dump taken during signal playback"
+      },
+      "hostEngineLoopback": {
+        "basis": "shared WASAPI engine loopback; all active shared streams; physical/encoded output unmeasured",
+        "format": {
+          "tag": 65534,
+          "channels": 2,
+          "sampleRate": 48000,
+          "bits": 32,
+          "channelMask": 3
+        },
+        "frames": 720000,
+        "rms": [
+          0.000018583330857480385,
+          0.00001859808261458052
+        ],
+        "peaks": [
+          0.00009608457912690938,
+          0.00009677358320914209
+        ],
+        "windows": [
+          {
+            "elapsedMs": 502,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 1003,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 1502,
+            "rms": [
+              0.0000035120793585023436,
+              0.000003546767650706211
+            ]
+          },
+          {
+            "elapsedMs": 2003,
+            "rms": [
+              0.000028012023775941467,
+              0.000003945877971008265
+            ]
+          },
+          {
+            "elapsedMs": 2503,
+            "rms": [
+              0.000057292225197867196,
+              0.00000866229419720873
+            ]
+          },
+          {
+            "elapsedMs": 3001,
+            "rms": [
+              0.0000025449208661524956,
+              0.000058371595973660024
+            ]
+          },
+          {
+            "elapsedMs": 3501,
+            "rms": [
+              0.0000346776517796252,
+              0.000041646961630528984
+            ]
+          },
+          {
+            "elapsedMs": 4002,
+            "rms": [
+              0.00003196794047815816,
+              0.00003197616056476957
+            ]
+          },
+          {
+            "elapsedMs": 4503,
+            "rms": [
+              0.00003274037438950969,
+              0.00002139109110032216
+            ]
+          },
+          {
+            "elapsedMs": 5004,
+            "rms": [
+              0.00003347850608774942,
+              0.000018538986186965306
+            ]
+          },
+          {
+            "elapsedMs": 5507,
+            "rms": [
+              0.000006336597735182827,
+              0.000037953289386926756
+            ]
+          },
+          {
+            "elapsedMs": 6007,
+            "rms": [
+              0.00003883550604594035,
+              0.0000017312144251738111
+            ]
+          },
+          {
+            "elapsedMs": 6512,
+            "rms": [
+              0.000015375654392385363,
+              0.00003549857346142067
+            ]
+          },
+          {
+            "elapsedMs": 7004,
+            "rms": [
+              0.0000030323956699709744,
+              0.00002360248031261995
+            ]
+          },
+          {
+            "elapsedMs": 7505,
+            "rms": [
+              0.0000024858741650983045,
+              0.0000025164838436101364
+            ]
+          },
+          {
+            "elapsedMs": 8008,
+            "rms": [
+              0.0000030158807466842786,
+              0.0000030470067556582126
+            ]
+          },
+          {
+            "elapsedMs": 8509,
+            "rms": [
+              0.000003082937051087341,
+              0.0000030401589574277756
+            ]
+          },
+          {
+            "elapsedMs": 9011,
+            "rms": [
+              0.000002544567329243141,
+              0.0000025148170600533297
+            ]
+          },
+          {
+            "elapsedMs": 9507,
+            "rms": [
+              0.000002504454164458765,
+              0.0000024730973969006857
+            ]
+          },
+          {
+            "elapsedMs": 10009,
+            "rms": [
+              0.000001786719767514685,
+              0.0000017793863030028344
+            ]
+          },
+          {
+            "elapsedMs": 10508,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 11005,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 11505,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 12003,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 12503,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 13003,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 13503,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 14003,
+            "rms": [
+              0,
+              0
+            ]
+          },
+          {
+            "elapsedMs": 14502,
+            "rms": [
+              0,
+              0
+            ]
+          }
+        ]
+      },
+      "discreteSurroundEstablished": false,
+      "physicalDelivery": "not measured"
+    }
+  ],
+  "iteration": "0.17.2",
+  "lifecycle": {
+    "initialColdBootMs": 66208,
+    "finalColdBootMs": 33718,
+    "finalProbePassed": true,
+    "normalShutdownPassed": true
+  },
+  "sourceHashBasis": "UTF-8 source text with CRLF normalized to LF",
+  "sourceSha256NormalizedLf": {
+    "labs/android-tv-audio/AudioProbe.java": "1b5acb59c2fd236a006b476b319a10cd4da6f435726089ee47771f6418f459b1",
+    "labs/android-tv-audio/host-audio.ps1": "8bacad9fdd24da12deb7af10853caca919698d15771dc8c30769dacb120a163c",
+    "labs/android-tv-audio/browser-probe.cjs": "69e8eed6b131fbe6784fe9c26699e3c557ff53d0497b81cfd322a9cc33ad3266",
+    "labs/android-tv-audio/runtime.cjs": "ddbc66e2e51ae0d7a0cd3f293d9c5cd510ffca4b190add2c70cd6681313d670d",
+    "labs/android-tv-audio/packages.json": "0b19ca4f4b180820bde68b6ae66de4515ea0853c078b53fef7561bfe3592449c"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "inspected": "2026-12-28",
+  "license": "android-sdk-license",
+  "terms": "https://developer.android.com/studio/terms",
+  "sources": ["https://dl.google.com/android/repository/repository2-1.xml", "https://dl.google.com/android/repository/sys-img/android-tv/sys-img2-1.xml"],
+  "packages": [
+    {"id":"emulator","revision":"37.3.10","url":"https://dl.google.com/android/repository/emulator-windows_x64-16970787.zip","size":456613348,"sha1":"7599293267e61ce67423f87848ff8219da09258b","destination":"sdk"},
+    {"id":"platform-tools","revision":"37.0.3","url":"https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip","size":8188601,"sha1":"7fea85bc18d0480bc81d3603952d666f49496e5a","destination":"sdk"},
+    {"id":"system-images;android-36;android-tv;x86_64","revision":"4","url":"https://dl.google.com/android/repository/sys-img/android-tv/x86_64-36_r04.zip","size":990109855,"sha1":"76ce3bce72a6834949ec880de38c3890f9b5fa11","destination":"sdk/system-images/android-36/android-tv"}
+  ]
+}

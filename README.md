@@ -1,4 +1,8 @@
-# Real Media Launcher v0.17.1
+# Real Media Launcher v0.17.2
+
+## v0.17.2 — Optional Android TV audio feasibility lab
+
+The standalone [Android TV lab](labs/android-tv-audio/README.md) tests an official accelerated TV image and real browser/Android/WASAPI capabilities without changing the launcher or playback modes. The tested six/eight-channel diagnostic sources reach a stereo guest mixer and stereo Windows loopback; AC-3/E-AC-3 direct playback is unavailable in this image. Full runtime integration is withheld rather than claiming streaming surround works. Service installation/playback requires normal store/account eligibility and remains untested. See the [feasibility matrix and change record](docs/ANDROID-TV-FEASIBILITY.md), its DOCX export and measured JSON. Existing playback, styling, multicolour subtitle option, settings and Windows/development entry points are retained.
 
 ## v0.17.1 — Retain the compact subtitle menu and adjust subtitle appearance
 
